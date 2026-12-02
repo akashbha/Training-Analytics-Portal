@@ -30,6 +30,10 @@ export function LoginPage() {
   const [errorMessage, setErrorMessage] = useState("");
   const [errorKind, setErrorKind] = useState("auth");
 
+  const isDemoMode =
+    import.meta.env.VITE_DEMO_MODE === "true" ||
+    new URLSearchParams(location.search).has("demo");
+
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const emailParam = params.get("email");
@@ -84,7 +88,7 @@ export function LoginPage() {
   return (
     <div className="min-h-screen bg-[#F0F2F5] flex items-center justify-center p-4 sm:p-6 lg:p-8 font-sans selection:bg-[#EF641F] selection:text-white">
       {/* Centered White Master Container */}
-      <div className="w-full max-w-5xl bg-white rounded-[2.5rem] shadow-[0_25px_60px_-15px_rgba(0,0,0,0.06)] border border-slate-100 p-5 sm:p-7 grid grid-cols-1 md:grid-cols-12 gap-8 items-stretch">
+      <div className="w-full max-w-5xl bg-white rounded-[2.5rem] shadow-[0_25px_60px_-15px_rgba(0,0,0,0.06)] border border-[#F0E3D5] p-5 sm:p-7 grid grid-cols-1 md:grid-cols-12 gap-8 items-stretch">
         {/* =========================================================================
             LEFT COLUMN: TANGERINE ORANGE 3D CHARACTER CARD
             ========================================================================= */}
@@ -256,9 +260,9 @@ export function LoginPage() {
               </span>
             </div>
 
-            {/* Quick Demo Credentials (tree-shaken unless VITE_DEMO_MODE==="true") */}
-            {import.meta.env.VITE_DEMO_MODE === "true" && (
-              <div className="mt-6 pt-4 border-t border-slate-200">
+            {/* Quick Demo Credentials (tree-shaken unless VITE_DEMO_MODE==="true" or ?demo in URL) */}
+            {isDemoMode && (
+              <div className="mt-6 pt-4 border-t border-[#F0E3D5]">
                 <span className="block text-[10px] font-bold uppercase tracking-wider text-stone-500 mb-2">
                   Seeded Illustrative Demo Accounts (Synthetic Data)
                 </span>
@@ -302,7 +306,7 @@ export function LoginPage() {
           </div>
 
           {/* Bottom Back Navigation */}
-          <div className="mt-8 pt-4 border-t border-slate-100 flex items-center justify-between text-xs text-neutral-400">
+          <div className="mt-8 pt-4 border-t border-[#F0E3D5] flex items-center justify-between text-xs text-neutral-400">
             <Link
               to="/"
               className="inline-flex items-center text-neutral-400 hover:text-[#EF641F] font-medium transition-colors"

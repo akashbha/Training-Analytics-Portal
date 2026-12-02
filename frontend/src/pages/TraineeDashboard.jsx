@@ -1,5 +1,6 @@
 import { PracticeDrillModal } from "../components/PracticeDrillModal.jsx";
 import { CurriculumTutorModal } from "../components/CurriculumTutorModal.jsx";
+import { TraineeAllocationsCard } from "../components/TraineeAllocationsCard.jsx";
 import { Messages } from "./Messages.jsx";
 import { DevOpsLearningPath } from "../components/learning/DevOpsLearningPath.jsx";
 // src/pages/TraineeDashboard.jsx
@@ -80,6 +81,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Phone,
+  Printer,
   Rocket,
   Save,
   Search,
@@ -813,20 +815,27 @@ export function TraineeDashboard({ traineeId: propId }) {
                   <img
                     src={activeProfile.avatar_url}
                     alt={activeProfile.name || "Trainee"}
+                    onError={(e) => {
+                      e.currentTarget.style.display = "none";
+                      const fallback = e.currentTarget.parentElement?.querySelector(".avatar-fallback");
+                      if (fallback) fallback.style.display = "flex";
+                    }}
                     className="w-9 h-9 rounded-full object-cover ring-2 ring-[#FBD1A7]"
                   />
-                ) : (
-                  <span className="avatar">
-                    {activeProfile?.name
-                      ? activeProfile.name
-                          .split(" ")
-                          .map((n) => n[0])
-                          .join("")
-                          .slice(0, 2)
-                          .toUpperCase()
-                      : "JD"}
-                  </span>
-                )}
+                ) : null}
+                <span
+                  className="avatar avatar-fallback"
+                  style={{ display: activeProfile?.avatar_url ? "none" : "flex" }}
+                >
+                  {activeProfile?.name
+                    ? activeProfile.name
+                        .split(" ")
+                        .map((n) => n[0])
+                        .join("")
+                        .slice(0, 2)
+                        .toUpperCase()
+                    : "JD"}
+                </span>
                 <span className="profile-copy">
                   <strong>{activeProfile?.name || "John Doe"}</strong>
                   <small>{user?.role === "admin" ? "Admin" : user?.role === "trainer" ? "Trainer" : "Trainee"}</small>
@@ -925,19 +934,30 @@ export function TraineeDashboard({ traineeId: propId }) {
                 </p>
               </div>
 
-              <label className="date-select">
-                <CalendarDays size={16} />
-                <select
-                  value={selectedPeriod}
-                  onChange={(e) => setSelectedPeriod(e.target.value)}
-                  aria-label="Select dashboard period"
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[#F0E3D5] bg-white text-xs font-semibold text-[#1C1B17] hover:bg-[#FEF4E8] hover:border-[#EF641F]/30 transition-all shadow-xs cursor-pointer print:hidden"
+                  title="Print or Export Trainee Dossier as PDF"
                 >
-                  <option value="Current Term • Active">Current Term • Active</option>
-                  <option value="Last 30 Days">Last 30 Days</option>
-                  <option value="Full Cohort History">Full Cohort History</option>
-                </select>
-                <ChevronDown size={15} />
-              </label>
+                  <Printer size={15} className="text-[#EF641F]" />
+                  <span>Export PDF</span>
+                </button>
+                <label className="date-select">
+                  <CalendarDays size={16} />
+                  <select
+                    value={selectedPeriod}
+                    onChange={(e) => setSelectedPeriod(e.target.value)}
+                    aria-label="Select dashboard period"
+                  >
+                    <option value="Current Term • Active">Current Term • Active</option>
+                    <option value="Last 30 Days">Last 30 Days</option>
+                    <option value="Full Cohort History">Full Cohort History</option>
+                  </select>
+                  <ChevronDown size={15} />
+                </label>
+              </div>
             </div>
           )}
 
@@ -1332,6 +1352,13 @@ export function TraineeDashboard({ traineeId: propId }) {
                 </article>
               </section>
 
+              {/* Allocated Module Assessments (Trainer-Assigned Tasks) */}
+              <TraineeAllocationsCard
+                traineeId={effectiveId}
+                showToast={showToast}
+                isStaff={isStaff}
+              />
+
               {/* Assigned Remediation Interventions (Closed-Loop Workflow) */}
               <section className="card p-5 sm:p-6 mb-6 rounded-lg border border-[#F0E3D5] bg-white shadow-2xs">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#F0E3D5]">
@@ -1477,6 +1504,12 @@ export function TraineeDashboard({ traineeId: propId }) {
               ========================================================================= */}
           {activeNav === "Assessments" && (
             <div className="space-y-6">
+              <TraineeAllocationsCard
+                traineeId={effectiveId}
+                showToast={showToast}
+                isStaff={isStaff}
+              />
+
               <div className="card p-6">
                 <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 pb-3 border-b border-[#F0E3D5] mb-4">
                   <div>

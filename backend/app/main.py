@@ -20,7 +20,7 @@ from app.core.exceptions import (
     rate_limit_handler,
     unhandled_exception_handler
 )
-from app.routers import auth, batches, trainees, modules, sessions, analytics, realtime, admin, remediations, messages, help, learning
+from app.routers import auth, batches, trainees, modules, sessions, analytics, realtime, admin, remediations, messages, help, learning, allocations
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -64,6 +64,7 @@ origins = [origin.strip() for origin in settings.ALLOWED_ORIGINS.split(",") if o
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins or ["*"],
+    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -89,6 +90,7 @@ app.include_router(remediations.router)
 app.include_router(messages.router)
 app.include_router(help.router)
 app.include_router(learning.router)
+app.include_router(allocations.router)
 
 @app.get("/health", tags=["System"])
 def health_check():

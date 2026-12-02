@@ -216,6 +216,18 @@ def upgrade_existing_database(engine=sync_engine) -> None:
                 conn.execute(text(f"ALTER TABLE remediations ADD COLUMN {col_name} {col_type}"))
                 added_items.append(f"remediations.{col_name}")
 
+        alloc_cols = _existing_columns(inspector, "assessment_allocations")
+        alloc_additions = [
+            ("questions", json_type),
+            ("submission_answers", json_type),
+            ("quiz_correct_count", "INTEGER"),
+            ("quiz_total_questions", "INTEGER"),
+        ]
+        for col_name, col_type in alloc_additions:
+            if alloc_cols and col_name not in alloc_cols:
+                conn.execute(text(f"ALTER TABLE assessment_allocations ADD COLUMN {col_name} {col_type}"))
+                added_items.append(f"assessment_allocations.{col_name}")
+
     _upgrade_messages_table(engine, dialect, added_items)
 
     final_tables = sorted(inspect(engine).get_table_names())

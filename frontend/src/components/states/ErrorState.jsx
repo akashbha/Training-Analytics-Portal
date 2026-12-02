@@ -48,7 +48,7 @@ export function ErrorState({
         <AlertTriangle className="w-6 h-6 stroke-[1.75]" />
       </div>
       <div className="space-y-1.5 max-w-sm">
-        <h4 className="text-xs font-bold text-slate-900 tracking-tight">{title}</h4>
+        <h4 className="text-xs font-bold text-[#1C1B17] tracking-tight">{title}</h4>
         {displayMessage && (
           <p className="text-[11px] text-rose-700 bg-rose-50/70 py-1.5 px-3 rounded-lg border border-rose-200/60 font-medium leading-relaxed break-words">
             {displayMessage}
@@ -60,7 +60,7 @@ export function ErrorState({
           <button
             type="button"
             onClick={onRetry}
-            className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors shadow-2xs cursor-pointer"
+            className="inline-flex items-center space-x-1.5 px-3.5 py-1.5 rounded-xl bg-[#1C1B17] hover:bg-[#2E2B25] text-white text-xs font-bold transition-colors shadow-2xs cursor-pointer"
           >
             <RotateCw className="w-3.5 h-3.5" />
             <span>Retry Request</span>

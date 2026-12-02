@@ -41,19 +41,19 @@ export function StatCard({
     return (
       <Card variant={variant} className={`animate-pulse ${className}`}>
         <div className="flex items-center justify-between">
-          <div className={`h-4 w-24 rounded ${isDark ? "bg-white/20" : "bg-slate-200"}`}></div>
-          <div className={`h-4 w-12 rounded ${isDark ? "bg-white/20" : "bg-slate-200"}`}></div>
+          <div className={`h-4 w-24 rounded ${isDark ? "bg-white/20" : "bg-[#F0E3D5]"}`}></div>
+          <div className={`h-4 w-12 rounded ${isDark ? "bg-white/20" : "bg-[#F0E3D5]"}`}></div>
         </div>
-        <div className={`h-9 w-32 rounded mt-4 ${isDark ? "bg-white/30" : "bg-slate-300"}`}></div>
-        {subtext && <div className={`h-3 w-40 rounded mt-2 ${isDark ? "bg-white/20" : "bg-slate-200"}`}></div>}
+        <div className={`h-9 w-32 rounded mt-4 ${isDark ? "bg-white/30" : "bg-[#E5D7C6]"}`}></div>
+        {subtext && <div className={`h-3 w-40 rounded mt-2 ${isDark ? "bg-white/20" : "bg-[#F0E3D5]"}`}></div>}
       </Card>
     );
   }
 
   const flashStyles = flashing
     ? isDark
-      ? "ring-2 ring-blue-300 bg-white/15 scale-[1.02] transition-all duration-300"
-      : "ring-2 ring-blue-500/50 bg-blue-50/50 scale-[1.02] transition-all duration-300"
+      ? "ring-2 ring-[#F09A3E] bg-white/15 scale-[1.01] transition-all duration-300"
+      : "ring-2 ring-[#F09A3E]/40 bg-[#FEF4E8] scale-[1.01] transition-all duration-300"
     : "transition-all duration-300";
 
   return (
@@ -64,7 +64,7 @@ export function StatCard({
       <div className="flex items-center justify-between">
         <span
           className={`text-[11px] font-bold tracking-wider uppercase ${
-            isDark ? "text-slate-400" : "text-slate-400"
+            isDark ? "text-[#A2998A]" : "text-[#787063]"
           }`}
         >
           {title}
@@ -74,7 +74,7 @@ export function StatCard({
         ) : Icon ? (
           <div
             className={`p-1.5 rounded-lg ${
-              isDark ? "bg-white/10 text-white" : "bg-slate-100 text-slate-600"
+              isDark ? "bg-white/10 text-white" : "bg-[#FEF4E8] text-[#B45309]"
             }`}
           >
             <Icon className="w-4 h-4" />
@@ -83,13 +83,13 @@ export function StatCard({
       </div>
 
       <div className="mt-3">
-        <div className="text-3xl font-extrabold tracking-tight tabular-nums transition-transform duration-300 text-slate-900">
+        <div className="text-3xl font-extrabold tracking-tight tabular-nums transition-transform duration-300 text-[#1C1B17]">
           {value !== null && value !== undefined ? value : "—"}
         </div>
         {subtext && (
           <div
             className={`text-xs mt-1.5 font-medium ${
-              isDark ? "text-slate-400" : "text-slate-500"
+              isDark ? "text-[#A2998A]" : "text-[#787063]"
             }`}
           >
             {subtext}

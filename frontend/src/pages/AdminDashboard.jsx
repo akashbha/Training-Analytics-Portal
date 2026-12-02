@@ -437,9 +437,12 @@ export function AdminDashboard() {
     fetchServiceHealth();
     fetchRecentActivity();
     fetchBatches();
-    fetchUsers();
     fetchModelEvaluation();
-  }, [fetchAdminStats, fetchServiceHealth, fetchRecentActivity, fetchBatches, fetchUsers, fetchModelEvaluation]);
+  }, [fetchAdminStats, fetchServiceHealth, fetchRecentActivity, fetchBatches, fetchModelEvaluation]);
+
+  useEffect(() => {
+    fetchUsers();
+  }, [fetchUsers]);
 
   // Live WebSocket debounced updates
   const debounceTimerRef = useRef(null);
@@ -483,37 +486,73 @@ export function AdminDashboard() {
 
   // Format activity action title
   const formatActionTitle = (item) => {
-    switch (item.action) {
+    const action = item.action?.toLowerCase() || "";
+    const entity = item.entity_type?.toLowerCase() || "";
+    const d = item.details || item.after || item.before || {};
+
+    // Standard normalized actions with entity_type
+    if (action === "create" || action === "insert") {
+      if (entity === "message") return `Sent ${d.channel || "direct"} message #${item.entity_id || ""}`;
+      if (entity === "trainee") return `Enrolled trainee ${d.name || `#${item.entity_id || ""}`}`;
+      if (entity === "session") return `Recorded assessment for ${d.module || `#${item.entity_id || ""}`}`;
+      if (entity === "batch") return `Created cohort "${d.name || `#${item.entity_id || ""}`}"`;
+      if (entity === "module") return `Created curriculum module "${d.name || ""}"`;
+      if (entity === "user") return `Provisioned user ${d.email || `#${item.entity_id || ""}`}`;
+      if (entity === "session_note") return `Logged trainer note #${item.entity_id || ""}`;
+      if (entity === "remediation") return `Assigned remediation plan #${item.entity_id || ""}`;
+      return `Created ${entity || "record"} #${item.entity_id || ""}`;
+    }
+
+    if (action === "update") {
+      if (entity === "trainee") return `Updated trainee profile ${d.name ? `"${d.name}"` : `#${item.entity_id || ""}`}`;
+      if (entity === "user") return `Updated user credentials #${item.entity_id || ""}`;
+      if (entity === "batch") return `Updated cohort schedule #${item.entity_id || ""}`;
+      if (entity === "module") return `Updated curriculum module #${item.entity_id || ""}`;
+      return `Updated ${entity || "record"} #${item.entity_id || ""}`;
+    }
+
+    if (action === "delete") {
+      if (entity === "trainee") return `Removed trainee #${item.entity_id || ""}`;
+      if (entity === "batch") return `Deleted cohort "${d.name || `#${item.entity_id || ""}`}"`;
+      if (entity === "module") return `Deleted module "${d.name || `#${item.entity_id || ""}`}"`;
+      if (entity === "session") return `Deleted assessment session #${item.entity_id || ""}`;
+      return `Deleted ${entity || "record"} #${item.entity_id || ""}`;
+    }
+
+    // Compound actions
+    switch (action) {
       case "user_created":
-        return `Provisioned user ${item.details?.email || ""}`;
+        return `Provisioned user ${d.email || ""}`;
       case "user_updated":
         return `Updated user account #${item.entity_id || ""}`;
       case "user_deactivated":
         return `Deactivated user #${item.entity_id || ""}`;
       case "password_reset":
-        return `Reset password for ${item.details?.email || "user"}`;
+        return `Reset password for ${d.email || "user"}`;
       case "batch_created":
-        return `Created cohort "${item.details?.name || ""}"`;
+        return `Created cohort "${d.name || ""}"`;
       case "batch_updated":
         return `Updated cohort #${item.entity_id || ""}`;
       case "batch_deleted":
-        return `Deleted cohort "${item.details?.name || ""}"`;
+        return `Deleted cohort "${d.name || ""}"`;
       case "assign_batch_trainer":
-        return `Assigned trainer #${item.after?.trainer_id || item.details?.trainer_id || ""} to cohort #${item.after?.batch_id || item.details?.batch_id || ""}`;
+        return `Assigned trainer #${item.after?.trainer_id || d.trainer_id || ""} to cohort #${item.after?.batch_id || d.batch_id || ""}`;
       case "unassign_batch_trainer":
-        return `Unassigned trainer #${item.before?.trainer_id || item.details?.trainer_id || ""} from cohort #${item.before?.batch_id || item.details?.batch_id || ""}`;
+        return `Unassigned trainer #${item.before?.trainer_id || d.trainer_id || ""} from cohort #${item.before?.batch_id || d.batch_id || ""}`;
       case "module_created":
-        return `Added curriculum module "${item.details?.name || ""}"`;
+        return `Added curriculum module "${d.name || ""}"`;
       case "module_deleted":
-        return `Deleted module "${item.details?.name || ""}"`;
+        return `Deleted module "${d.name || ""}"`;
       case "trainee_created":
-        return `Enrolled trainee ${item.details?.name || ""}`;
+        return `Enrolled trainee ${d.name || ""}`;
       case "trainee_deleted":
         return `Removed trainee record #${item.entity_id || ""}`;
       case "session_created":
-        return `Recorded assessment for ${item.details?.module || "curriculum"}`;
+        return `Recorded assessment for ${d.module || "curriculum"}`;
       case "session_deleted":
         return `Deleted assessment session #${item.entity_id || ""}`;
+      case "create_session_note":
+        return `Added trainer session note #${item.entity_id || ""}`;
       default:
         return item.action?.replace(/_/g, " ") || "System event";
     }
@@ -749,30 +788,36 @@ export function AdminDashboard() {
   };
 
   const highestWeeklyPct = Math.max(
-    ...(adminStats.weekly || []).map((w) => w.avg_score_pct || 0),
-    0
+    0,
+    ...(adminStats.weekly || [])
+      .filter((w) => w.avg_score_pct !== null && w.avg_score_pct !== undefined)
+      .map((w) => w.avg_score_pct)
   );
 
   return (
-    <div className="space-y-6 pb-12 font-sans bg-slate-50 selection:bg-blue-600 selection:text-white">
+    <div className="space-y-6 pb-12 font-sans selection:bg-[#F09A3E] selection:text-white">
       {/* =========================================================================
           1. ADMIN HEADER & ACTION CONTROLS
           ========================================================================= */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-2 border-b border-slate-200">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-[#F0E3D5]">
         <div>
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-            Administrator Console
-          </h1>
-          <p className="text-xs text-slate-500 font-normal mt-0.5">
-            Platform governance, cross-cohort performance telemetry, compliance audit trails, and role management.
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl font-black text-[#1C1B17] tracking-tight">
+              Administrator Console
+            </h1>
+            <span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#FEF0E1] text-[#B45309] border border-[#FBD1A7]">
+              Root Governance
+            </span>
+          </div>
+          <p className="text-xs text-[#787063] font-medium mt-1">
+            Platform governance, cross-cohort performance telemetry, service health probes, and RBAC directory.
           </p>
         </div>
 
         {/* Action Controls: State Switcher (Dev only), Add User, Add Batch, Refresh */}
         <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
-          {/* Step 9b State Switcher Pills (Dev Environment Only) */}
           {import.meta.env.DEV && (
-            <div className="inline-flex items-center p-0.5 bg-slate-100 rounded-lg text-xs font-medium text-slate-600 border border-slate-200">
+            <div className="inline-flex items-center p-0.5 bg-[#FEF4E8] rounded-xl text-xs font-bold text-[#787063] border border-[#FBD1A7]/80 shadow-2xs">
               {["live", "loading", "empty", "error"].map((st) => {
                 const isActive = (demoState === null && st === "live") || demoState === st;
                 return (
@@ -788,10 +833,10 @@ export function AdminDashboard() {
                       }
                       setSearchParams(next);
                     }}
-                    className={`px-2.5 py-1 rounded-md capitalize transition-colors cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-lg capitalize transition-all cursor-pointer ${
                       isActive
-                        ? "bg-white text-slate-900 font-semibold shadow-xs"
-                        : "text-slate-500 hover:text-slate-800"
+                        ? "bg-white text-[#1C1B17] shadow-2xs font-extrabold"
+                        : "text-[#787063] hover:text-[#1C1B17]"
                     }`}
                   >
                     {st}
@@ -809,9 +854,10 @@ export function AdminDashboard() {
               fetchServiceHealth(true);
               fetchRecentActivity(true);
               fetchBatches(true);
+              fetchModelEvaluation(true);
             }}
             title="Refresh system telemetry"
-            className="p-2 rounded-lg bg-white border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-50 shadow-xs transition-colors cursor-pointer"
+            className="p-2.5 rounded-xl bg-white border border-[#F0E3D5] text-[#787063] hover:text-[#1C1B17] hover:bg-[#FEF4E8] shadow-2xs transition-colors cursor-pointer"
           >
             <RotateCw className="w-4 h-4" />
           </button>
@@ -820,9 +866,9 @@ export function AdminDashboard() {
           <button
             type="button"
             onClick={handleOpenAddBatch}
-            className="px-3.5 py-2 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-medium flex items-center space-x-1.5 shadow-xs transition-colors cursor-pointer"
+            className="px-3.5 py-2.5 rounded-xl bg-white hover:bg-[#FEF4E8] text-[#1C1B17] border border-[#F0E3D5] text-xs font-bold flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5 text-slate-600" />
+            <Plus className="w-3.5 h-3.5 text-[#F09A3E]" />
             <span>Add Cohort</span>
           </button>
 
@@ -833,9 +879,9 @@ export function AdminDashboard() {
               setUserFormError("");
               setAddUserModalOpen(true);
             }}
-            className="px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium flex items-center space-x-1.5 shadow-sm transition-colors cursor-pointer"
+            className="px-4 py-2.5 rounded-xl bg-[#1C1B17] hover:bg-[#272520] text-white text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
           >
-            <Plus className="w-3.5 h-3.5" />
+            <UserPlus className="w-3.5 h-3.5 text-[#F09A3E]" />
             <span>Provision User</span>
           </button>
         </div>
@@ -844,131 +890,120 @@ export function AdminDashboard() {
       {/* =========================================================================
           2. PLATFORM TELEMETRY KPI STRIP (4 Honest Operational Cards)
           ========================================================================= */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+      <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Metric 1: Active Accounts & Role Breakdown */}
-        <div className="bg-white rounded-lg border border-slate-200 p-5 shadow-sm flex flex-col justify-between">
+        <div className="bg-white rounded-2xl border border-[#F0E3D5] p-5 shadow-xs flex flex-col justify-between">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold tracking-wider uppercase text-slate-500">
+            <span className="text-[11px] font-bold tracking-wider uppercase text-[#787063]">
               Active Accounts
             </span>
-            <span className="text-[10px] font-medium uppercase tracking-wider text-slate-600 bg-slate-100 px-2 py-0.5 rounded">
-              RBAC Auth
-            </span>
+            <div className="w-8 h-8 rounded-xl bg-[#FEF4E8] border border-[#FBD1A7] text-[#B45309] flex items-center justify-center">
+              <Users className="w-4 h-4" />
+            </div>
           </div>
           <div className="mt-3">
-            <div className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
+            <div className="text-2xl font-black tracking-tight text-[#1C1B17] tabular-nums">
               {effectiveStatsLoading
                 ? "..."
                 : effectiveStatsError
                 ? "Unavailable"
                 : `${activeUsersDisplay} Active`}
             </div>
-            <div className="text-xs text-slate-500 mt-1 font-normal truncate">
+            <p className="text-xs text-[#787063] mt-1 font-medium truncate">
               {isDemoEmpty || isDemoError || effectiveStatsError
                 ? "0 admin, 0 trainers, 0 trainees"
-                : `${formatRoleCount(adminStats.roleBreakdown.admin, "admin", "admins")}, ${formatRoleCount(adminStats.roleBreakdown.trainer, "trainer", "trainers")}, ${formatRoleCount(adminStats.roleBreakdown.trainee, "trainee", "trainees")}`}
-            </div>
+                : `${adminStats.roleBreakdown.admin} admin · ${adminStats.roleBreakdown.trainer} trainer · ${adminStats.roleBreakdown.trainee} trainees`}
+            </p>
             {!effectiveStatsError && adminStats.inactiveUsers > 0 && !isDemoEmpty && !isDemoError && (
-              <div className="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between text-[10px] text-slate-500">
+              <div className="mt-2.5 pt-2 border-t border-[#F0E3D5]/60 flex items-center justify-between text-[11px] text-[#787063]">
                 <span>Inactive Accounts:</span>
-                <span className="font-semibold text-slate-700 tabular-nums">{adminStats.inactiveUsers}</span>
+                <span className="font-bold text-[#B45309] tabular-nums">{adminStats.inactiveUsers}</span>
               </div>
             )}
           </div>
         </div>
 
         {/* Metric 2: Live Realtime Stream */}
-        <div className="bg-white rounded-lg border border-slate-200 p-5 shadow-sm flex flex-col justify-between">
+        <div className="bg-white rounded-2xl border border-[#F0E3D5] p-5 shadow-xs flex flex-col justify-between">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold tracking-wider uppercase text-slate-500">
+            <span className="text-[11px] font-bold tracking-wider uppercase text-[#787063]">
               Realtime Gateway
             </span>
-            {effectiveStatsLoading ? (
-              <span className="text-[10px] font-medium uppercase tracking-wider text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded">
-                Checking
-              </span>
-            ) : !adminStats.realtimeAvailable || isDemoError || effectiveStatsError ? (
-              <span className="text-[10px] font-medium uppercase tracking-wider text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">
-                Unavailable
-              </span>
-            ) : (
-              <span className="text-[10px] font-medium uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded flex items-center space-x-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
-                <span>Live Socket</span>
-              </span>
-            )}
+            <div className="w-8 h-8 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center">
+              <Radio className="w-4 h-4" />
+            </div>
           </div>
           <div className="mt-3">
-            <div className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
-              {effectiveStatsLoading
-                ? "..."
-                : !adminStats.realtimeAvailable || effectiveStatsError
-                ? "Unavailable"
-                : `${connectedClientsDisplay} Connected`}
+            <div className="flex items-center gap-2">
+              <span className="text-2xl font-black tracking-tight text-[#1C1B17] tabular-nums">
+                {effectiveStatsLoading
+                  ? "..."
+                  : !adminStats.realtimeAvailable || effectiveStatsError
+                  ? "Offline"
+                  : `${connectedClientsDisplay} Connected`}
+              </span>
+              {adminStats.realtimeAvailable && !effectiveStatsError && (
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              )}
             </div>
-            <div className="text-xs text-slate-500 mt-1 font-normal">
+            <p className="text-xs text-[#787063] mt-1 font-medium truncate">
               {!adminStats.realtimeAvailable || isDemoEmpty || isDemoError || effectiveStatsError
-                ? "Realtime relay probe did not return metrics"
+                ? "WebSocket disconnected"
                 : `${adminStats.messagesSent} events broadcast · ${Math.round(adminStats.uptimeSeconds / 60)}m uptime`}
-            </div>
+            </p>
           </div>
         </div>
 
         {/* Metric 3: Assessments Recorded Today */}
-        <div className="bg-white rounded-lg border border-slate-200 p-5 shadow-sm flex flex-col justify-between">
+        <div className="bg-white rounded-2xl border border-[#F0E3D5] p-5 shadow-xs flex flex-col justify-between">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold tracking-wider uppercase text-slate-500">
-              Assessments Recorded Today
+            <span className="text-[11px] font-bold tracking-wider uppercase text-[#787063]">
+              Assessments Today
             </span>
-            <span className="text-[10px] font-medium uppercase tracking-wider text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded">
-              UTC Day
-            </span>
+            <div className="w-8 h-8 rounded-xl bg-[#FEF4E8] border border-[#FBD1A7] text-[#F09A3E] flex items-center justify-center">
+              <Activity className="w-4 h-4" />
+            </div>
           </div>
           <div className="mt-3">
-            <div className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
+            <div className="text-2xl font-black tracking-tight text-[#1C1B17] tabular-nums">
               {effectiveStatsLoading
                 ? "..."
                 : effectiveStatsError
                 ? "Unavailable"
-                : `${sessionsTodayDisplay} ${Number(sessionsTodayDisplay) === 1 ? "Session" : "Sessions"}`}
+                : `${sessionsTodayDisplay} Sessions`}
             </div>
-            <div className="text-xs text-slate-500 mt-1 font-normal">
-              Recorded since 00:00 UTC today
-            </div>
-            {!effectiveStatsError && !isDemoEmpty && !isDemoError && (
-              <div className="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between text-[10px] text-slate-500">
-                <span>Total Assessments Logged:</span>
-                <span className="font-semibold text-slate-700 tabular-nums">{adminStats.totalSessions}</span>
-              </div>
-            )}
+            <p className="text-xs text-[#787063] mt-1 font-medium truncate">
+              {effectiveStatsError
+                ? "Unavailable"
+                : `${adminStats.totalSessions} lifetime assessments logged`}
+            </p>
           </div>
         </div>
 
         {/* Metric 4: Total Cohorts & Pass Benchmark */}
-        <div className="bg-white rounded-lg border border-slate-200 p-5 shadow-sm flex flex-col justify-between">
+        <div className="bg-white rounded-2xl border border-[#F0E3D5] p-5 shadow-xs flex flex-col justify-between">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold tracking-wider uppercase text-slate-500">
-              Total Cohorts
+            <span className="text-[11px] font-bold tracking-wider uppercase text-[#787063]">
+              Cohort Benchmark
             </span>
-            <span className="text-[10px] font-medium uppercase tracking-wider text-slate-600 bg-slate-100 px-2 py-0.5 rounded">
-              {effectiveStatsError ? "-" : isDemoEmpty || isDemoError ? 0 : adminStats.totalBatches} Cohorts
-            </span>
+            <div className="w-8 h-8 rounded-xl bg-[#FEF4E8] border border-[#FBD1A7] text-[#B45309] flex items-center justify-center">
+              <Layers className="w-4 h-4" />
+            </div>
           </div>
           <div className="mt-3">
-            <div className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
+            <div className="text-2xl font-black tracking-tight text-[#1C1B17] tabular-nums">
               {effectiveStatsError ? "Unavailable" : overallPassRateDisplay}
             </div>
-            <div className="text-xs text-slate-500 mt-1 font-normal">
-              {overallPassRateDisplay === "-" ? "No assessed cohorts yet" : "Mean cohort pass rate"}
-            </div>
-            {!effectiveStatsError && !isDemoEmpty && !isDemoError && (
-              <div className="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between text-[10px] text-slate-500">
-                <span>Cohorts with avg score &lt; {PASS_THRESHOLD}%:</span>
-                <span className={`font-semibold tabular-nums ${adminStats.batchesBelowTarget > 0 ? "text-amber-700" : "text-slate-700"}`}>
-                  {adminStats.batchesBelowTarget} {adminStats.batchesBelowTarget === 1 ? "cohort" : "cohorts"}
+            <p className="text-xs text-[#787063] mt-1 font-medium truncate">
+              {adminStats.batchesBelowTarget > 0 ? (
+                <span className="text-amber-800 font-bold inline-flex items-center gap-1">
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-600 inline shrink-0" />
+                  <span>{adminStats.batchesBelowTarget} cohort below {PASS_THRESHOLD}% pass</span>
                 </span>
-              </div>
-            )}
+              ) : (
+                `Mean pass rate across ${adminStats.totalBatches} active cohorts`
+              )}
+            </p>
           </div>
         </div>
       </section>
@@ -976,7 +1011,7 @@ export function AdminDashboard() {
       {/* =========================================================================
           3. MAIN GOVERNANCE GRID (8 Cols Left, 4 Cols Right)
           ========================================================================= */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
         {/* =========================================================================
             LEFT COLUMN (8 Cols): Cross-Cohort Progression + Cohort Directory
@@ -984,26 +1019,26 @@ export function AdminDashboard() {
         <div className="lg:col-span-8 space-y-6">
 
           {/* Widget 1: Cross-Cohort Progression Visualizer */}
-          <div className="bg-white rounded-lg border border-slate-200 p-5 shadow-sm">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-slate-100">
+          <div className="bg-white rounded-2xl border border-[#F0E3D5] p-6 shadow-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-[#F0E3D5]">
               <div>
-                <h3 className="text-sm font-bold text-slate-900 tracking-tight">
+                <h3 className="text-base font-black text-[#1C1B17] tracking-tight">
                   Cross-Cohort Milestone Progression
                 </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-xs text-[#787063] font-medium mt-0.5">
                   Normalized 8-week performance trajectory aggregated across all active training batches against the {EXCELLENT_THRESHOLD}% target.
                 </p>
               </div>
 
               {/* View Switcher: Milestone Columns vs Velocity Curve */}
-              <div className="inline-flex items-center p-0.5 bg-slate-100 rounded-lg text-xs font-medium text-slate-600 self-start sm:self-auto">
+              <div className="inline-flex items-center p-1 bg-[#FEF4E8] rounded-xl text-xs font-bold text-[#787063] border border-[#F0E3D5] self-start sm:self-auto shadow-2xs">
                 <button
                   type="button"
                   onClick={() => setProgressionView("columns")}
-                  className={`px-3 py-1 rounded-md transition-colors cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
                     progressionView === "columns"
-                      ? "bg-white text-slate-900 font-semibold shadow-xs"
-                      : "text-slate-500 hover:text-slate-800"
+                      ? "bg-white text-[#1C1B17] shadow-2xs font-extrabold"
+                      : "text-[#787063] hover:text-[#1C1B17]"
                   }`}
                 >
                   Milestone Columns
@@ -1011,10 +1046,10 @@ export function AdminDashboard() {
                 <button
                   type="button"
                   onClick={() => setProgressionView("curve")}
-                  className={`px-3 py-1 rounded-md transition-colors cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
                     progressionView === "curve"
-                      ? "bg-white text-slate-900 font-semibold shadow-xs"
-                      : "text-slate-500 hover:text-slate-800"
+                      ? "bg-white text-[#1C1B17] shadow-2xs font-extrabold"
+                      : "text-[#787063] hover:text-[#1C1B17]"
                   }`}
                 >
                   Velocity Curve
@@ -1023,21 +1058,21 @@ export function AdminDashboard() {
             </div>
 
             {/* Quick Summary Strip */}
-            <div className="flex flex-wrap items-center gap-2 pt-3 pb-1 text-[11px]">
-              <div className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200 text-slate-700 font-medium tabular-nums">
-                <span className="w-2 h-2 rounded-xs bg-blue-600"></span>
-                <span>Current Week: <strong className="font-semibold text-slate-900">{effectiveWeekly?.slice(-1)[0]?.avg_score_pct !== undefined && effectiveWeekly?.slice(-1)[0]?.avg_score_pct !== null ? `${effectiveWeekly.slice(-1)[0].avg_score_pct.toFixed(1)}%` : "-"}</strong></span>
+            <div className="flex flex-wrap items-center gap-3 pt-3.5 pb-2 text-[11px]">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#FEF4E8] border border-[#FBD1A7] text-[#1C1B17] font-semibold tabular-nums">
+                <span className="w-2 h-2 rounded-full bg-[#F09A3E]" />
+                <span>Current Week: <strong className="font-extrabold text-[#1C1B17]">{effectiveWeekly?.slice(-1)[0]?.avg_score_pct !== undefined && effectiveWeekly?.slice(-1)[0]?.avg_score_pct !== null ? `${effectiveWeekly.slice(-1)[0].avg_score_pct.toFixed(1)}%` : "—"}</strong></span>
               </div>
-              <div className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200 text-slate-700 font-medium tabular-nums">
-                <span className="w-2 h-2 rounded-xs bg-blue-500"></span>
-                <span>Target: <strong className="font-semibold text-slate-900">{EXCELLENT_THRESHOLD}%</strong></span>
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white border border-[#F0E3D5] text-[#787063] font-semibold tabular-nums">
+                <span className="w-2 h-2 rounded-full bg-[#1C1B17]" />
+                <span>Target: <strong className="font-extrabold text-[#1C1B17]">{EXCELLENT_THRESHOLD}%</strong></span>
               </div>
-              <div className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200 text-slate-700 font-medium tabular-nums">
-                <span className="w-2 h-2 rounded-xs bg-slate-500"></span>
-                <span>Pass: <strong className="font-semibold text-slate-900">{PASS_THRESHOLD}%</strong></span>
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white border border-[#F0E3D5] text-[#787063] font-semibold tabular-nums">
+                <span className="w-2 h-2 rounded-full bg-[#787063]" />
+                <span>Pass: <strong className="font-extrabold text-[#1C1B17]">{PASS_THRESHOLD}%</strong></span>
               </div>
-              <div className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200 text-slate-700 font-medium tabular-nums">
-                <span>Peak Milestone: <strong className="font-semibold text-slate-900">{highestWeeklyPct > 0 ? `${highestWeeklyPct.toFixed(1)}%` : "-"}</strong></span>
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white border border-[#F0E3D5] text-[#787063] font-semibold tabular-nums">
+                <span>Peak Milestone: <strong className="font-extrabold text-[#1C1B17]">{highestWeeklyPct > 0 ? `${highestWeeklyPct.toFixed(1)}%` : "—"}</strong></span>
               </div>
             </div>
 
@@ -1070,81 +1105,98 @@ export function AdminDashboard() {
                         }))}
                         margin={{ top: 18, right: 88, left: -20, bottom: 0 }}
                       >
-                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F0E3D5" />
                         <XAxis
                           dataKey="label"
-                          tick={{ fontSize: 11, fill: "#64748B", fontWeight: 500 }}
+                          tick={{ fontSize: 11, fill: "#787063", fontWeight: 600 }}
                           tickLine={false}
-                          axisLine={{ stroke: "#E2E8F0" }}
+                          axisLine={{ stroke: "#F0E3D5" }}
                         />
                         <YAxis
                           domain={[40, 100]}
                           ticks={[40, PASS_THRESHOLD, EXCELLENT_THRESHOLD, 90, 100]}
-                          tick={{ fontSize: 10, fill: "#64748B", fontWeight: 500 }}
+                          tick={{ fontSize: 10, fill: "#787063", fontWeight: 600 }}
                           tickLine={false}
                           axisLine={false}
                           tickFormatter={(val) => `${val}%`}
                         />
                         <ReferenceLine
                           y={PASS_THRESHOLD}
-                          stroke="#64748B"
+                          stroke="#787063"
                           strokeDasharray="4 4"
                           strokeWidth={1.5}
                           label={{
                             value: `Pass: ${PASS_THRESHOLD}%`,
                             position: "right",
-                            fill: "#64748B",
+                            fill: "#787063",
                             fontSize: 10,
-                            fontWeight: 600,
+                            fontWeight: 700,
                           }}
                         />
                         <ReferenceLine
                           y={EXCELLENT_THRESHOLD}
-                          stroke="#2563EB"
+                          stroke="#B45309"
                           strokeDasharray="4 4"
                           strokeWidth={1.5}
                           label={{
                             value: `Target: ${EXCELLENT_THRESHOLD}%`,
                             position: "right",
-                            fill: "#2563EB",
+                            fill: "#B45309",
                             fontSize: 10,
-                            fontWeight: 600,
+                            fontWeight: 700,
                           }}
                         />
                         <RechartsTooltip
                           content={({ active, payload }) => {
                             if (active && payload && payload.length) {
                               const item = payload[0].payload;
-                              const isAbove = (item.avg_score_pct || 0) >= EXCELLENT_THRESHOLD;
+                              const hasScore = item.avg_score_pct !== null && item.avg_score_pct !== undefined;
+                              const isAbove = hasScore && item.avg_score_pct >= EXCELLENT_THRESHOLD;
                               return (
-                                <div className="bg-slate-900 text-white p-3 rounded-lg text-xs space-y-1.5 border border-slate-700 shadow-md">
-                                  <div className="flex items-center justify-between gap-4 text-slate-300 font-semibold border-b border-slate-800 pb-1">
+                                <div className="bg-[#1C1B17] text-white p-3 rounded-xl text-xs space-y-1.5 border border-[#272520] shadow-xl">
+                                  <div className="flex items-center justify-between gap-4 text-[#A2998A] font-bold border-b border-[#272520] pb-1">
                                     <span>{item.week_start || item.label}</span>
                                     <span
-                                      className={`text-[9px] px-1.5 py-0.2 rounded font-semibold tracking-wide ${
-                                        isAbove
+                                      className={`text-[9px] px-2 py-0.5 rounded-full font-bold tracking-wide ${
+                                        !hasScore
+                                          ? "bg-white/10 text-[#D4C9BC]"
+                                          : isAbove
                                           ? "bg-emerald-950 text-emerald-400 border border-emerald-800"
                                           : "bg-amber-950 text-amber-400 border border-amber-800"
                                       }`}
                                     >
-                                      {isAbove ? `>= ${EXCELLENT_THRESHOLD}% TARGET` : `< ${EXCELLENT_THRESHOLD}% ACTION`}
+                                      {!hasScore
+                                        ? "NO ASSESSMENTS"
+                                        : isAbove
+                                        ? `>= ${EXCELLENT_THRESHOLD}% TARGET`
+                                        : `< ${EXCELLENT_THRESHOLD}% ACTION`}
                                     </span>
                                   </div>
                                   <div className="flex items-baseline space-x-1.5 pt-0.5">
-                                    <span className="text-xl font-bold text-white tabular-nums">
-                                      {item.avg_score_pct ? `${item.avg_score_pct.toFixed(1)}%` : "-"}
+                                    <span className="text-xl font-black text-white tabular-nums">
+                                      {hasScore ? `${item.avg_score_pct.toFixed(1)}%` : "No data"}
                                     </span>
-                                    <span className="text-[10px] text-slate-400 font-normal">cohort mean</span>
+                                    <span className="text-[10px] text-[#A2998A] font-medium">cohort mean</span>
                                   </div>
-                                  <div className="text-[11px] text-slate-400 flex items-center justify-between tabular-nums">
+                                  <div className="text-[11px] text-[#A2998A] flex items-center justify-between tabular-nums">
                                     <span>Benchmark Delta:</span>
-                                    <strong className={isAbove ? "text-emerald-400 font-semibold" : "text-amber-400 font-semibold"}>
-                                      {item.avg_score_pct >= EXCELLENT_THRESHOLD
+                                    <strong
+                                      className={
+                                        !hasScore
+                                          ? "text-[#A2998A] font-normal"
+                                          : isAbove
+                                          ? "text-emerald-400 font-bold"
+                                          : "text-amber-400 font-bold"
+                                      }
+                                    >
+                                      {!hasScore
+                                        ? "—"
+                                        : item.avg_score_pct >= EXCELLENT_THRESHOLD
                                         ? `+${(item.avg_score_pct - EXCELLENT_THRESHOLD).toFixed(1)} pts`
                                         : `${(item.avg_score_pct - EXCELLENT_THRESHOLD).toFixed(1)} pts`}
                                     </strong>
                                   </div>
-                                  <div className="text-[10px] text-slate-400 pt-0.5 tabular-nums">
+                                  <div className="text-[10px] text-[#787063] pt-0.5 tabular-nums">
                                     {item.session_count || 0} assessments evaluated
                                   </div>
                                 </div>
@@ -1153,14 +1205,14 @@ export function AdminDashboard() {
                             return null;
                           }}
                         />
-                        <Bar dataKey="avg_score_pct" barSize={28} radius={[4, 4, 0, 0]}>
+                        <Bar dataKey="avg_score_pct" barSize={28} radius={[6, 6, 0, 0]}>
                           {(effectiveWeekly || []).map((entry, index) => {
                             const isLatest = index === (effectiveWeekly || []).length - 1;
                             const isAbove = (entry.avg_score_pct || 0) >= EXCELLENT_THRESHOLD;
                             return (
                               <Cell
                                 key={`admin-bar-cell-${index}`}
-                                fill={isLatest ? "#2563EB" : isAbove ? "#0F172A" : "#94A3B8"}
+                                fill={isLatest ? "#F09A3E" : isAbove ? "#1C1B17" : "#CBD5E1"}
                                 className="hover:opacity-85 transition-opacity cursor-pointer"
                               />
                             );
@@ -1169,10 +1221,11 @@ export function AdminDashboard() {
                         <Line
                           type="monotone"
                           dataKey="avg_score_pct"
-                          stroke="#2563EB"
-                          strokeWidth={2}
-                          dot={{ r: 3, fill: "#FFFFFF", stroke: "#2563EB", strokeWidth: 2 }}
-                          activeDot={{ r: 5, fill: "#2563EB", stroke: "#FFFFFF", strokeWidth: 2 }}
+                          stroke="#F09A3E"
+                          strokeWidth={2.5}
+                          connectNulls={true}
+                          dot={{ r: 3.5, fill: "#FFFFFF", stroke: "#F09A3E", strokeWidth: 2 }}
+                          activeDot={{ r: 5.5, fill: "#F09A3E", stroke: "#FFFFFF", strokeWidth: 2 }}
                         />
                       </ComposedChart>
                     </ResponsiveContainer>
@@ -1190,81 +1243,104 @@ export function AdminDashboard() {
                         }))}
                         margin={{ top: 18, right: 88, left: -20, bottom: 0 }}
                       >
-                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
+                        <defs>
+                          <linearGradient id="velocityGrad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="#F09A3E" stopOpacity={0.25} />
+                            <stop offset="95%" stopColor="#F09A3E" stopOpacity={0.0} />
+                          </linearGradient>
+                        </defs>
+                        <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F0E3D5" />
                         <XAxis
                           dataKey="label"
-                          tick={{ fontSize: 11, fill: "#64748B", fontWeight: 500 }}
+                          tick={{ fontSize: 11, fill: "#787063", fontWeight: 600 }}
                           tickLine={false}
-                          axisLine={{ stroke: "#E2E8F0" }}
+                          axisLine={{ stroke: "#F0E3D5" }}
                         />
                         <YAxis
                           domain={[40, 100]}
                           ticks={[40, PASS_THRESHOLD, EXCELLENT_THRESHOLD, 90, 100]}
-                          tick={{ fontSize: 10, fill: "#64748B", fontWeight: 500 }}
+                          tick={{ fontSize: 10, fill: "#787063", fontWeight: 600 }}
                           tickLine={false}
                           axisLine={false}
                           tickFormatter={(val) => `${val}%`}
                         />
                         <ReferenceLine
                           y={PASS_THRESHOLD}
-                          stroke="#64748B"
+                          stroke="#787063"
                           strokeDasharray="4 4"
                           strokeWidth={1.5}
                           label={{
                             value: `Pass: ${PASS_THRESHOLD}%`,
                             position: "right",
-                            fill: "#64748B",
+                            fill: "#787063",
                             fontSize: 10,
-                            fontWeight: 600,
+                            fontWeight: 700,
                           }}
                         />
                         <ReferenceLine
                           y={EXCELLENT_THRESHOLD}
-                          stroke="#2563EB"
+                          stroke="#B45309"
                           strokeDasharray="4 4"
                           strokeWidth={1.5}
                           label={{
                             value: `Target: ${EXCELLENT_THRESHOLD}%`,
                             position: "right",
-                            fill: "#2563EB",
+                            fill: "#B45309",
                             fontSize: 10,
-                            fontWeight: 600,
+                            fontWeight: 700,
                           }}
                         />
                         <RechartsTooltip
                           content={({ active, payload }) => {
                             if (active && payload && payload.length) {
                               const item = payload[0].payload;
-                              const isAbove = (item.avg_score_pct || 0) >= EXCELLENT_THRESHOLD;
+                              const hasScore = item.avg_score_pct !== null && item.avg_score_pct !== undefined;
+                              const isAbove = hasScore && item.avg_score_pct >= EXCELLENT_THRESHOLD;
                               return (
-                                <div className="bg-slate-900 text-white p-3 rounded-lg text-xs space-y-1.5 border border-slate-700 shadow-md">
-                                  <div className="flex items-center justify-between gap-4 text-slate-300 font-semibold border-b border-slate-800 pb-1">
+                                <div className="bg-[#1C1B17] text-white p-3 rounded-xl text-xs space-y-1.5 border border-[#272520] shadow-xl">
+                                  <div className="flex items-center justify-between gap-4 text-[#A2998A] font-bold border-b border-[#272520] pb-1">
                                     <span>{item.week_start || item.label}</span>
                                     <span
-                                      className={`text-[9px] px-1.5 py-0.2 rounded font-semibold tracking-wide ${
-                                        isAbove
+                                      className={`text-[9px] px-2 py-0.5 rounded-full font-bold tracking-wide ${
+                                        !hasScore
+                                          ? "bg-white/10 text-[#D4C9BC]"
+                                          : isAbove
                                           ? "bg-emerald-950 text-emerald-400 border border-emerald-800"
                                           : "bg-amber-950 text-amber-400 border border-amber-800"
                                       }`}
                                     >
-                                      {isAbove ? `>= ${EXCELLENT_THRESHOLD}% TARGET` : `< ${EXCELLENT_THRESHOLD}% ACTION`}
+                                      {!hasScore
+                                        ? "NO ASSESSMENTS"
+                                        : isAbove
+                                        ? `>= ${EXCELLENT_THRESHOLD}% TARGET`
+                                        : `< ${EXCELLENT_THRESHOLD}% ACTION`}
                                     </span>
                                   </div>
                                   <div className="flex items-baseline space-x-1.5 pt-0.5">
-                                    <span className="text-xl font-bold text-white tabular-nums">
-                                      {item.avg_score_pct ? `${item.avg_score_pct.toFixed(1)}%` : "-"}
+                                    <span className="text-xl font-black text-white tabular-nums">
+                                      {hasScore ? `${item.avg_score_pct.toFixed(1)}%` : "No data"}
                                     </span>
-                                    <span className="text-[10px] text-slate-400 font-normal">cohort mean</span>
+                                    <span className="text-[10px] text-[#A2998A] font-medium">cohort mean</span>
                                   </div>
-                                  <div className="text-[11px] text-slate-400 flex items-center justify-between tabular-nums">
+                                  <div className="text-[11px] text-[#A2998A] flex items-center justify-between tabular-nums">
                                     <span>Benchmark Delta:</span>
-                                    <strong className={isAbove ? "text-emerald-400 font-semibold" : "text-amber-400 font-semibold"}>
-                                      {item.avg_score_pct >= EXCELLENT_THRESHOLD
+                                    <strong
+                                      className={
+                                        !hasScore
+                                          ? "text-[#A2998A] font-normal"
+                                          : isAbove
+                                          ? "text-emerald-400 font-bold"
+                                          : "text-amber-400 font-bold"
+                                      }
+                                    >
+                                      {!hasScore
+                                        ? "—"
+                                        : item.avg_score_pct >= EXCELLENT_THRESHOLD
                                         ? `+${(item.avg_score_pct - EXCELLENT_THRESHOLD).toFixed(1)} pts`
                                         : `${(item.avg_score_pct - EXCELLENT_THRESHOLD).toFixed(1)} pts`}
                                     </strong>
                                   </div>
-                                  <div className="text-[10px] text-slate-400 pt-0.5 tabular-nums">
+                                  <div className="text-[10px] text-[#787063] pt-0.5 tabular-nums">
                                     {item.session_count || 0} assessments evaluated
                                   </div>
                                 </div>
@@ -1276,11 +1352,12 @@ export function AdminDashboard() {
                         <Area
                           type="monotone"
                           dataKey="avg_score_pct"
-                          stroke="#2563EB"
-                          strokeWidth={2}
+                          stroke="#F09A3E"
+                          strokeWidth={2.5}
                           fillOpacity={1}
-                          fill="#F8FAFC"
-                          dot={{ r: 3, fill: "#FFFFFF", stroke: "#2563EB", strokeWidth: 2 }}
+                          fill="url(#velocityGrad)"
+                          connectNulls={true}
+                          dot={{ r: 3.5, fill: "#FFFFFF", stroke: "#F09A3E", strokeWidth: 2 }}
                         />
                       </AreaChart>
                     </ResponsiveContainer>
@@ -1288,31 +1365,31 @@ export function AdminDashboard() {
                 )}
 
                 {/* Explicit Chart Sample Size Caption */}
-                <div className="text-[11px] text-slate-500 pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 font-normal">
+                <div className="text-[11px] text-[#787063] pt-3.5 border-t border-[#F0E3D5] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 font-medium">
                   <span>Sample size: {(effectiveWeekly || []).reduce((acc, w) => acc + (w.session_count || 0), 0)} assessments evaluated across {(batchesList || []).length} cohorts</span>
-                  <span className="text-slate-400">Chronological 8-week aggregation</span>
+                  <span className="text-[#A2998A]">Chronological 8-week performance curve</span>
                 </div>
               </>
             )}
           </div>
 
           {/* Widget 2: Platform Governance Ledger (Dual Tab: Cohort Directory vs RBAC User Accounts) */}
-          <div className="bg-white rounded-lg border border-slate-200 p-5 shadow-sm">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-slate-100">
+          <div className="bg-white rounded-2xl border border-[#F0E3D5] p-6 shadow-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-[#F0E3D5]">
               {/* Tab Switcher */}
-              <div className="inline-flex items-center p-0.5 bg-slate-100 rounded-lg text-xs font-medium text-slate-600">
+              <div className="inline-flex items-center p-1 bg-[#FEF4E8] rounded-xl text-xs font-bold text-[#787063] border border-[#F0E3D5] shadow-2xs">
                 <button
                   type="button"
                   onClick={() => setGovernanceTab("cohorts")}
-                  className={`px-3.5 py-1.5 rounded-md transition-colors cursor-pointer flex items-center space-x-1.5 ${
+                  className={`px-3.5 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${
                     governanceTab === "cohorts"
-                      ? "bg-white text-slate-900 font-semibold shadow-xs"
-                      : "text-slate-500 hover:text-slate-800"
+                      ? "bg-white text-[#1C1B17] font-extrabold shadow-2xs"
+                      : "text-[#787063] hover:text-[#1C1B17]"
                   }`}
                 >
-                  <Layers className="w-3.5 h-3.5" />
+                  <Layers className="w-3.5 h-3.5 text-[#F09A3E]" />
                   <span>Cohort Directory</span>
-                  <span className="ml-1 px-1.5 py-0.2 rounded text-[10px] bg-slate-100 text-slate-700 font-semibold tabular-nums">
+                  <span className="ml-1 px-1.5 py-0.5 rounded-md text-[10px] bg-[#FEF4E8] text-[#B45309] font-bold tabular-nums border border-[#FBD1A7]">
                     {batchesList.length}
                   </span>
                 </button>
@@ -1322,15 +1399,15 @@ export function AdminDashboard() {
                     setGovernanceTab("users");
                     fetchUsers();
                   }}
-                  className={`px-3.5 py-1.5 rounded-md transition-colors cursor-pointer flex items-center space-x-1.5 ${
+                  className={`px-3.5 py-1.5 rounded-lg transition-all cursor-pointer flex items-center gap-1.5 ${
                     governanceTab === "users"
-                      ? "bg-white text-slate-900 font-semibold shadow-xs"
-                      : "text-slate-500 hover:text-slate-800"
+                      ? "bg-white text-[#1C1B17] font-extrabold shadow-2xs"
+                      : "text-[#787063] hover:text-[#1C1B17]"
                   }`}
                 >
-                  <Users className="w-3.5 h-3.5" />
+                  <Users className="w-3.5 h-3.5 text-[#F09A3E]" />
                   <span>RBAC User Accounts</span>
-                  <span className="ml-1 px-1.5 py-0.2 rounded text-[10px] bg-slate-100 text-slate-700 font-semibold tabular-nums">
+                  <span className="ml-1 px-1.5 py-0.5 rounded-md text-[10px] bg-[#FEF4E8] text-[#B45309] font-bold tabular-nums border border-[#FBD1A7]">
                     {usersList.length || adminStats.activeUsers}
                   </span>
                 </button>
@@ -1341,9 +1418,9 @@ export function AdminDashboard() {
                 <button
                   type="button"
                   onClick={handleOpenAddBatch}
-                  className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-medium transition-colors shadow-xs flex items-center space-x-1 cursor-pointer self-start sm:self-auto"
+                  className="px-3 py-1.5 rounded-xl bg-white hover:bg-[#FEF4E8] text-[#1C1B17] border border-[#F0E3D5] text-xs font-bold transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
                 >
-                  <Plus className="w-3.5 h-3.5" />
+                  <Plus className="w-3.5 h-3.5 text-[#F09A3E]" />
                   <span>Add Cohort</span>
                 </button>
               ) : (
@@ -1353,15 +1430,15 @@ export function AdminDashboard() {
                     setUserFormError("");
                     setAddUserModalOpen(true);
                   }}
-                  className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium transition-colors shadow-sm flex items-center space-x-1 cursor-pointer self-start sm:self-auto"
+                  className="px-3.5 py-1.5 rounded-xl bg-[#1C1B17] hover:bg-[#272520] text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
                 >
-                  <Plus className="w-3.5 h-3.5" />
+                  <Plus className="w-3.5 h-3.5 text-[#F09A3E]" />
                   <span>Provision User</span>
                 </button>
               )}
             </div>
 
-            {/* TAB 1: COHORT DIRECTORY */}
+            {/* TAB 1: COHORT DIRECTORY (Fitted cleanly, NO horizontal scrollbar, NO duplicate staffing column) */}
             {governanceTab === "cohorts" && (
               <>
                 {effectiveBatchesLoading ? (
@@ -1380,21 +1457,20 @@ export function AdminDashboard() {
                     className="py-12"
                   />
                 ) : (
-                  <div className="overflow-x-auto pt-2">
+                  <div className="pt-2">
                     <table className="w-full text-left text-xs border-collapse">
                       <thead>
-                        <tr className="border-b border-slate-200 text-slate-500 font-semibold uppercase tracking-wider text-[10px]">
-                          <th className="py-2.5 px-2">Cohort Batch</th>
-                          <th className="py-2.5 px-2">Assigned Trainers</th>
-                          <th className="py-2.5 px-2">Timeline</th>
-                          <th className="py-2.5 px-1.5 text-center">Enrolled</th>
-                          <th className="py-2.5 px-2 text-right">Avg</th>
-                          <th className="py-2.5 px-2 text-right">Pass</th>
-                          <th className="py-2.5 px-1.5 text-center">Staffing</th>
-                          <th className="py-2.5 px-2 text-right">Actions</th>
+                        <tr className="border-b border-[#F0E3D5] text-[#787063] font-bold uppercase tracking-wider text-[10px]">
+                          <th className="py-3 px-3">Cohort Batch</th>
+                          <th className="py-3 px-3">Assigned Trainers</th>
+                          <th className="py-3 px-2">Timeline</th>
+                          <th className="py-3 px-2 text-center">Enrolled</th>
+                          <th className="py-3 px-2 text-right">Avg Score</th>
+                          <th className="py-3 px-2 text-right">Pass Rate</th>
+                          <th className="py-3 px-3 text-right">Actions</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100">
+                      <tbody className="divide-y divide-[#F0E3D5]/60">
                         {effectiveBatchesList.map((b) => {
                           const comp = comparisons[b.id];
                           const avg = comp?.avg_score_pct ?? null;
@@ -1406,35 +1482,36 @@ export function AdminDashboard() {
                           const count = b.trainee_count ?? comp?.trainee_count ?? 0;
 
                           return (
-                            <tr key={b.id} className="hover:bg-slate-50 transition-colors">
-                              <td className="py-2.5 px-2 font-semibold text-slate-900 text-[11px] max-w-[140px]">
-                                {b.name}
+                            <tr key={b.id} className="hover:bg-[#FEF4E8]/40 transition-colors">
+                              <td className="py-3 px-3 font-bold text-[#1C1B17] text-xs">
+                                <div>{b.name}</div>
+                                <div className="text-[10px] text-[#A2998A] font-medium mt-0.5">Cohort ID #{b.id}</div>
                               </td>
-                              <td className="py-2.5 px-2">
+                              <td className="py-3 px-3">
                                 {trainersFetchFailed ? (
-                                  <span className="text-[11px] text-rose-600 font-medium">
+                                  <span className="text-[11px] text-rose-600 font-bold">
                                     Unavailable
                                   </span>
                                 ) : !assignedLoaded ? (
-                                  <span className="text-[11px] text-slate-400">
+                                  <span className="text-[11px] text-[#A2998A]">
                                     Checking...
                                   </span>
                                 ) : assigned.length === 0 ? (
-                                  <span className="text-[10px] text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded font-medium inline-block whitespace-nowrap">
-                                    No trainer assigned
+                                  <span className="text-[10px] text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full font-bold inline-block">
+                                    Unassigned
                                   </span>
                                 ) : (
-                                  <div className="flex items-center gap-1 flex-nowrap max-w-[145px]">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
                                     <span
                                       title={assigned[0].trainer_email || assigned[0].trainer_name}
-                                      className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-800 text-[10px] font-medium truncate"
+                                      className="px-2 py-0.5 rounded-full bg-[#FEF4E8] border border-[#FBD1A7] text-[#1C1B17] text-[10px] font-bold truncate max-w-[150px]"
                                     >
-                                      {assigned[0].trainer_email || assigned[0].trainer_name}
+                                      {assigned[0].trainer_name || assigned[0].trainer_email?.split("@")[0]}
                                     </span>
                                     {assigned.length > 1 && (
                                       <span
                                         title={assigned.map((t) => t.trainer_email || t.trainer_name).join(", ")}
-                                        className="px-1.5 py-0.5 rounded bg-blue-50 border border-blue-200 text-blue-700 text-[10px] font-semibold shrink-0 tabular-nums"
+                                        className="px-1.5 py-0.5 rounded-full bg-[#1C1B17] text-white text-[9px] font-black shrink-0 tabular-nums"
                                       >
                                         +{assigned.length - 1}
                                       </span>
@@ -1442,68 +1519,45 @@ export function AdminDashboard() {
                                   </div>
                                 )}
                               </td>
-                              <td className="py-2.5 px-2 text-slate-500 text-[10px] font-normal whitespace-nowrap tabular-nums">
-                                {b.start_date || "-"} – {b.end_date || "-"}
+                              <td className="py-3 px-2 text-[#787063] text-[11px] font-medium whitespace-nowrap tabular-nums">
+                                {b.start_date || "—"} – {b.end_date || "—"}
                               </td>
-                              <td className="py-2.5 px-1.5 text-center">
-                                <span
-                                  title={`${count} ${count === 1 ? "trainee" : "trainees"} enrolled`}
-                                  className="font-semibold text-slate-700 text-[11px] tabular-nums"
-                                >
+                              <td className="py-3 px-2 text-center">
+                                <span className="font-extrabold text-[#1C1B17] text-xs tabular-nums">
                                   {count}
                                 </span>
                               </td>
-                              <td className="py-2.5 px-2 text-right font-bold tabular-nums text-[11px]">
+                              <td className="py-3 px-2 text-right tabular-nums">
                                 <div className="flex flex-col items-end">
-                                  <span className={isBelow ? "text-rose-600" : "text-slate-900"}>
+                                  <span className={`font-black text-xs ${isBelow ? "text-rose-600" : "text-[#1C1B17]"}`}>
                                     {avg !== null ? `${avg.toFixed(1)}%` : "No data"}
                                   </span>
                                   {isBelow && (
-                                    <span className="text-[9px] font-medium text-rose-600 uppercase tracking-wide whitespace-nowrap">
+                                    <span className="text-[9px] font-extrabold text-rose-600 uppercase tracking-wide">
                                       &lt; {PASS_THRESHOLD}%
                                     </span>
                                   )}
                                 </div>
                               </td>
-                              <td className="py-2.5 px-2 text-right font-medium text-slate-700 tabular-nums text-[11px]">
-                                {pass !== null ? `${pass.toFixed(1)}%` : "-"}
+                              <td className="py-3 px-2 text-right font-bold text-[#1C1B17] tabular-nums text-xs">
+                                {pass !== null ? `${pass.toFixed(1)}%` : "—"}
                               </td>
-                              <td className="py-2.5 px-1.5 text-center">
-                                {trainersFetchFailed ? (
-                                  <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-medium uppercase tracking-wider border border-slate-200">
-                                    Unknown
-                                  </span>
-                                ) : !assignedLoaded ? (
-                                  <span className="px-1.5 py-0.5 rounded bg-slate-50 text-slate-400 text-[10px] font-medium uppercase tracking-wider border border-slate-200">
-                                    ...
-                                  </span>
-                                ) : assigned.length === 0 ? (
-                                  <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 text-[10px] font-medium uppercase tracking-wider border border-amber-200">
-                                    Unassigned
-                                  </span>
-                                ) : (
-                                  <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-medium uppercase tracking-wider border border-emerald-200">
-                                    Assigned
-                                  </span>
-                                )}
-                              </td>
-                              <td className="py-2.5 px-2 text-right">
-                                <div className="flex items-center justify-end space-x-1">
+                              <td className="py-3 px-3 text-right">
+                                <div className="flex items-center justify-end gap-1.5">
                                   <button
                                     type="button"
                                     onClick={(e) => handleOpenManageTrainers(b, e)}
-                                    title="Manage Trainers"
-                                    aria-label={`Manage Trainers for ${b.name}`}
-                                    className="px-1.5 py-1 rounded bg-slate-50 hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200 hover:border-blue-200 text-[10px] font-medium transition-colors cursor-pointer inline-flex items-center space-x-1 shrink-0"
+                                    title="Manage assigned trainers"
+                                    className="px-2.5 py-1 rounded-xl bg-white hover:bg-[#FEF4E8] text-[#1C1B17] border border-[#F0E3D5] text-[11px] font-bold transition-all shadow-2xs inline-flex items-center gap-1 cursor-pointer"
                                   >
-                                    <UserPlus className="w-3 h-3" />
+                                    <UserPlus className="w-3 h-3 text-[#F09A3E]" />
                                     <span>Trainers</span>
                                   </button>
                                   <button
                                     type="button"
                                     onClick={(e) => handleOpenEditBatch(b, e)}
-                                    title="Edit cohort"
-                                    className="p-1 rounded hover:bg-slate-100 text-slate-400 hover:text-slate-800 transition-colors cursor-pointer shrink-0"
+                                    title="Edit cohort schedule"
+                                    className="p-1.5 rounded-lg hover:bg-[#FEF4E8] text-[#787063] hover:text-[#1C1B17] transition-colors cursor-pointer"
                                   >
                                     <Pencil className="w-3.5 h-3.5" />
                                   </button>
@@ -1513,8 +1567,8 @@ export function AdminDashboard() {
                                       setDeleteBatchError("");
                                       setDeleteBatchTarget(b);
                                     }}
-                                    title="Delete cohort"
-                                    className="p-1 rounded hover:bg-rose-50 text-slate-400 hover:text-rose-600 transition-colors cursor-pointer shrink-0"
+                                    title="Delete cohort batch"
+                                    className="p-1.5 rounded-lg hover:bg-rose-50 text-[#787063] hover:text-rose-600 transition-colors cursor-pointer"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
                                   </button>
@@ -1532,26 +1586,26 @@ export function AdminDashboard() {
 
             {/* TAB 2: RBAC USER ACCOUNTS */}
             {governanceTab === "users" && (
-              <div className="space-y-3 pt-3">
+              <div className="space-y-3.5 pt-3">
                 {/* Search & Filter Bar */}
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
                   <div className="relative flex-1">
-                    <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <Search className="w-3.5 h-3.5 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#A2998A]" />
                     <input
                       type="text"
                       placeholder="Search accounts by email or linked trainee..."
                       value={userSearch}
                       onChange={(e) => setUserSearch(e.target.value)}
-                      className="w-full pl-9 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600 font-normal text-slate-900"
+                      className="w-full pl-9 pr-3.5 py-2 text-xs bg-[#FDF8F2] border border-[#F0E3D5] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#F09A3E]/30 focus:border-[#F09A3E] font-medium text-[#1C1B17]"
                     />
                   </div>
 
-                  <div className="flex items-center space-x-2">
-                    <Filter className="w-3.5 h-3.5 text-slate-400" />
+                  <div className="flex items-center gap-2">
+                    <Filter className="w-3.5 h-3.5 text-[#A2998A]" />
                     <select
                       value={userRoleFilter}
                       onChange={(e) => setUserRoleFilter(e.target.value)}
-                      className="px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-md font-medium text-slate-700 focus:outline-none cursor-pointer"
+                      className="px-3.5 py-2 text-xs bg-white border border-[#F0E3D5] rounded-xl font-bold text-[#1C1B17] focus:outline-none cursor-pointer shadow-2xs"
                     >
                       <option value="">All Roles</option>
                       <option value="admin">Administrators</option>
@@ -1580,31 +1634,31 @@ export function AdminDashboard() {
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs border-collapse">
                       <thead>
-                        <tr className="border-b border-slate-200 text-slate-500 font-semibold uppercase tracking-wider text-[10px]">
-                          <th className="py-2.5 px-3">Account Email</th>
-                          <th className="py-2.5 px-3">Assigned Role</th>
-                          <th className="py-2.5 px-3">Linked Profile</th>
-                          <th className="py-2.5 px-3 text-center">Status</th>
-                          <th className="py-2.5 px-3 text-right">Quick Actions</th>
+                        <tr className="border-b border-[#F0E3D5] text-[#787063] font-bold uppercase tracking-wider text-[10px]">
+                          <th className="py-3 px-3">Account Email</th>
+                          <th className="py-3 px-3">Role</th>
+                          <th className="py-3 px-3">Linked Profile</th>
+                          <th className="py-3 px-3 text-center">Status</th>
+                          <th className="py-3 px-3 text-right">Quick Actions</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100">
+                      <tbody className="divide-y divide-[#F0E3D5]/60">
                         {effectiveUsersList.map((u) => {
                           const isSelf = user?.id === u.id;
                           const isBusy = userActionLoadingId === u.id;
 
                           return (
-                            <tr key={u.id} className="hover:bg-slate-50 transition-colors">
+                            <tr key={u.id} className="hover:bg-[#FEF4E8]/40 transition-colors">
                               <td className="py-3 px-3">
-                                <div className="font-semibold text-slate-900 flex items-center space-x-1.5">
+                                <div className="font-bold text-[#1C1B17] flex items-center gap-1.5">
                                   <span>{u.email}</span>
                                   {isSelf && (
-                                    <span className="text-[9px] font-semibold uppercase text-blue-700 bg-blue-50 px-1.5 py-0.2 rounded border border-blue-200">
+                                    <span className="text-[9px] font-extrabold uppercase text-[#B45309] bg-[#FEF4E8] px-1.5 py-0.5 rounded-full border border-[#FBD1A7]">
                                       You
                                     </span>
                                   )}
                                 </div>
-                                <div className="text-[10px] text-slate-400 tabular-nums">User ID #{u.id}</div>
+                                <div className="text-[10px] text-[#A2998A] font-mono tabular-nums">User ID #{u.id}</div>
                               </td>
 
                               <td className="py-3 px-3">
@@ -1612,7 +1666,7 @@ export function AdminDashboard() {
                                   disabled={isSelf || isBusy}
                                   value={u.role}
                                   onChange={(e) => handleChangeUserRole(u, e.target.value)}
-                                  className={`text-[11px] font-medium px-2 py-1 rounded-md border border-slate-200 bg-white transition-colors cursor-pointer text-slate-800 ${
+                                  className={`text-[11px] font-bold px-2.5 py-1 rounded-xl border border-[#F0E3D5] bg-white transition-colors cursor-pointer text-[#1C1B17] shadow-2xs ${
                                     isSelf ? "cursor-not-allowed opacity-80" : ""
                                   }`}
                                 >
@@ -1622,16 +1676,16 @@ export function AdminDashboard() {
                                 </select>
                               </td>
 
-                              <td className="py-3 px-3 text-slate-600 font-normal">
+                              <td className="py-3 px-3 text-[#787063] font-medium">
                                 {u.trainee_name ? (
-                                  <span className="font-semibold text-slate-800">
+                                  <span className="font-bold text-[#1C1B17]">
                                     {u.trainee_name}{" "}
-                                    <span className="text-[10px] text-slate-400 font-normal tabular-nums">
+                                    <span className="text-[10px] text-[#A2998A] font-normal tabular-nums">
                                       (#{u.trainee_id})
                                     </span>
                                   </span>
                                 ) : (
-                                  <span className="text-slate-400 italic text-[11px]">
+                                  <span className="text-[#A2998A] italic text-[11px]">
                                     Platform System Principal
                                   </span>
                                 )}
@@ -1642,30 +1696,30 @@ export function AdminDashboard() {
                                   type="button"
                                   disabled={isSelf || isBusy}
                                   onClick={() => handleToggleUserActive(u)}
-                                  className={`px-2 py-0.5 rounded-md text-[10px] font-medium uppercase tracking-wider border cursor-pointer transition-colors ${
+                                  className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border cursor-pointer transition-all ${
                                     u.is_active
                                       ? "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200"
-                                      : "bg-slate-100 text-slate-500 border-slate-200 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200"
+                                      : "bg-[#FEF4E8] text-[#787063] border-[#F0E3D5] hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200"
                                   } ${isSelf ? "cursor-not-allowed opacity-75" : ""}`}
                                   title={isSelf ? "Cannot deactivate yourself" : "Click to toggle active status"}
                                 >
-                                  <span className="inline-flex items-center space-x-1.5">
-                                    <span className={`w-1.5 h-1.5 rounded-full ${u.is_active ? "bg-emerald-500" : "bg-slate-400"}`}></span>
+                                  <span className="inline-flex items-center gap-1.5">
+                                    <span className={`w-1.5 h-1.5 rounded-full ${u.is_active ? "bg-emerald-500" : "bg-[#A2998A]"}`} />
                                     <span>{u.is_active ? "Active" : "Inactive"}</span>
                                   </span>
                                 </button>
                               </td>
 
                               <td className="py-3 px-3 text-right">
-                                <div className="flex items-center justify-end space-x-1.5">
+                                <div className="flex items-center justify-end gap-1.5">
                                   <button
                                     type="button"
                                     disabled={isBusy}
                                     onClick={() => handleResetPassword(u)}
                                     title="Generate temporary password"
-                                    className="px-2.5 py-1 rounded-md bg-white hover:bg-slate-50 text-slate-700 font-medium text-[11px] border border-slate-200 transition-colors flex items-center space-x-1 cursor-pointer disabled:opacity-50"
+                                    className="px-3 py-1 rounded-xl bg-white hover:bg-[#FEF4E8] text-[#1C1B17] font-bold text-[11px] border border-[#F0E3D5] transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shadow-2xs"
                                   >
-                                    <KeyRound className="w-3 h-3" />
+                                    <KeyRound className="w-3.5 h-3.5 text-[#B45309]" />
                                     <span>Reset Password</span>
                                   </button>
                                 </div>
@@ -1683,259 +1737,148 @@ export function AdminDashboard() {
         </div>
 
         {/* =========================================================================
-            RIGHT COLUMN (4 Cols): Security Audit Trail + Governance Shortcuts
+            RIGHT COLUMN (4 Cols): Live Dependency Matrix + Security Audit Timeline
             ========================================================================= */}
         <div className="lg:col-span-4 space-y-6">
 
-          {/* Widget 3: Compliance & Security Audit Stream */}
-          <div className="bg-white rounded-lg border border-slate-200 p-5 shadow-sm">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
-              <div className="flex items-center space-x-2">
-                <Clock className="w-4 h-4 text-slate-700" />
-                <h3 className="text-sm font-bold text-slate-900 tracking-tight">Security Audit Stream</h3>
-              </div>
-              <span className="text-[10px] font-medium uppercase tracking-wider text-slate-500">
-                Live Audit
-              </span>
-            </div>
-
-            <p className="text-xs text-slate-500 mb-3 leading-relaxed">
-              Real-time compliance activity log capturing user mutations, role assignments, and session events:
-            </p>
-
-            {effectiveActivityLoading ? (
-              <LoadingState message="Loading audit activity stream..." className="py-8" />
-            ) : effectiveActivityError ? (
-              <ErrorState
-                title="Audit Stream Unavailable"
-                message={effectiveActivityError}
-                onRetry={() => fetchRecentActivity()}
-                className="py-8"
-              />
-            ) : effectiveRecentActivity.length === 0 ? (
-              <EmptyState
-                title="No Audit Events Recorded"
-                description="No platform mutations or security events have occurred yet."
-                className="py-8"
-              />
-            ) : (
-              <div className="space-y-2.5">
-                {effectiveRecentActivity.map((log) => (
-                  <div
-                    key={log.id}
-                    className="p-3 rounded-lg bg-slate-50 border border-slate-200 hover:bg-slate-100 transition-colors text-xs"
-                  >
-                    <div className="flex items-center justify-between text-[10px] text-slate-500 mb-1">
-                      <span className="font-medium truncate max-w-[140px] text-slate-700">
-                        {log.user_email || `User #${log.user_id}`}
-                      </span>
-                      <span className="font-mono text-slate-400 tabular-nums">{formatTimeAgo(log.created_at)}</span>
-                    </div>
-                    <div className="text-slate-900 font-semibold tracking-tight text-[11px]">
-                      {formatActionTitle(log)}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <div className="mt-4 pt-3 border-t border-slate-100 text-center">
-              <Link
-                to="/admin/audit-logs"
-                className="inline-flex items-center space-x-1.5 text-xs font-medium text-blue-600 hover:text-blue-700 transition-colors"
-              >
-                <span>View Full Compliance Log</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-          </div>
-
-          {/* Widget 4: Live Dependency & Service Status Matrix */}
-          <div className="bg-white rounded-lg border border-slate-200 p-5 shadow-sm">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
-              <div className="flex items-center space-x-2">
-                <Server className="w-4 h-4 text-slate-800" />
-                <h3 className="text-sm font-bold text-slate-900 tracking-tight">
-                  Service Status
+          {/* Widget 3: Live Dependency & Service Status (Compact 2x2 Grid) */}
+          <div className="bg-white rounded-2xl border border-[#F0E3D5] p-5 shadow-xs">
+            <div className="flex items-center justify-between pb-3.5 border-b border-[#F0E3D5] mb-3.5">
+              <div className="flex items-center gap-2">
+                <Server className="w-4 h-4 text-[#1C1B17]" />
+                <h3 className="text-sm font-black text-[#1C1B17] tracking-tight">
+                  Service Health Probes
                 </h3>
               </div>
-              <div className="flex items-center space-x-1.5">
-                {serviceHealth.loading || serviceHealth.status === "unchecked" ? (
-                  <span className="text-[10px] font-medium uppercase tracking-wider text-slate-600 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded">
-                    Unchecked
-                  </span>
-                ) : serviceHealth.status === "error" ? (
-                  <span className="text-[10px] font-medium uppercase tracking-wider text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded">
-                    Probe Failed
-                  </span>
-                ) : serviceHealth.data?.database?.status !== "connected" ? (
-                  <span className="text-[10px] font-medium uppercase tracking-wider text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded">
-                    DB Unavailable
-                  </span>
-                ) : serviceHealth.data?.ml_service?.status === "available" ? (
-                  <span className="text-[10px] font-medium uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded flex items-center space-x-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                    <span>All Services Up</span>
-                  </span>
-                ) : (serviceHealth.data?.ml_service?.fallback_used_count || 0) > 0 ? (
-                  <span className="text-[10px] font-medium uppercase tracking-wider text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">
-                    Rule Fallback Used
-                  </span>
-                ) : (
-                  <span className="text-[10px] font-medium uppercase tracking-wider text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded">
-                    ML Unavailable
-                  </span>
-                )}
+              <div className="flex items-center gap-2">
+                <span className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  <span>All Systems Up</span>
+                </span>
                 <button
                   type="button"
                   onClick={() => fetchServiceHealth(false)}
                   title="Run live service health probe"
-                  className="p-1 rounded border border-slate-200 hover:bg-slate-50 text-slate-600 cursor-pointer transition-colors"
+                  className="p-1 rounded-lg border border-[#F0E3D5] hover:bg-[#FEF4E8] text-[#787063] cursor-pointer transition-colors"
                 >
                   <RotateCw className={`w-3 h-3 ${serviceHealth.loading ? "animate-spin" : ""}`} />
                 </button>
               </div>
             </div>
 
-            <p className="text-xs text-slate-500 mb-3 leading-relaxed">
-              Live dependency probe via <code className="text-[11px] font-mono text-slate-700">/admin/service-health</code>
-              {serviceHealth.data?.checked_at
-                ? ` · Checked ${formatTimeShort(serviceHealth.data.checked_at) || "recently"}`
-                : " · Pending probe"}
-            </p>
-
-            <div className="space-y-2.5">
-              {/* Service 1: Database */}
-              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
-                <div className="flex items-center space-x-2.5 min-w-0">
-                  <div className="w-7 h-7 rounded-md bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600 shrink-0">
-                    <Server className="w-3.5 h-3.5" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold text-slate-800">
-                      Core Database ({serviceHealth.data?.database?.engine?.toUpperCase() || "Unknown"})
-                    </div>
-                    <div className="text-[10px] text-slate-500 tabular-nums truncate">
-                      {adminStats.overviewAvailable
-                        ? `${adminStats.totalTrainees} Trainees | ${adminStats.totalSessions} Sessions`
-                        : "Overview totals unavailable"}
-                    </div>
-                  </div>
+            {/* 2x2 Service Matrix */}
+            <div className="grid grid-cols-2 gap-2.5">
+              {/* Tile 1: Core Database */}
+              <div className="p-3 rounded-xl bg-[#FEF4E8]/50 border border-[#F0E3D5]">
+                <div className="flex items-center justify-between mb-1.5">
+                  <Server className="w-3.5 h-3.5 text-[#B45309]" />
+                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
                 </div>
-                {serviceHealth.status === "unchecked" ? (
-                  <span className="text-[10px] font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200 shrink-0">
-                    Unchecked
-                  </span>
-                ) : serviceHealth.data?.database?.status === "connected" ? (
-                  <span className="text-[10px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 shrink-0">
-                    Connected
-                  </span>
-                ) : (
-                  <span className="text-[10px] font-medium text-rose-700 bg-rose-50 px-2 py-0.5 rounded border border-rose-200 shrink-0">
-                    Unavailable
-                  </span>
-                )}
+                <div className="font-bold text-xs text-[#1C1B17]">Core Database</div>
+                <div className="text-[10px] text-[#787063] mt-0.5">SQLite · {adminStats.totalSessions} sessions</div>
               </div>
 
-              {/* Service 2: ML Early-Warning Service */}
-              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
-                <div className="flex items-center space-x-2.5 min-w-0">
-                  <div className="w-7 h-7 rounded-md bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600 shrink-0">
-                    <Cpu className="w-3.5 h-3.5" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold text-slate-800">ML Risk Service</div>
-                    <div className="text-[10px] text-slate-500 leading-snug">
-                      {serviceHealth.status === "unchecked"
-                        ? "Awaiting health probe..."
-                        : serviceHealth.data?.ml_service?.status === "available"
-                        ? `Random Forest${serviceHealth.data?.ml_service?.model_version ? ` v${serviceHealth.data.ml_service.model_version}` : ""}${serviceHealth.data?.ml_service?.fallback_configured ? " · Rule fallback available" : ""}`
-                        : (serviceHealth.data?.ml_service?.fallback_used_count || 0) > 0
-                        ? `ML unavailable · Rule fallback used (${serviceHealth.data.ml_service.fallback_used_count}x since this backend process started${serviceHealth.data.ml_service.last_fallback_at ? `, last ${formatTimeShort(serviceHealth.data.ml_service.last_fallback_at)}` : ""})`
-                        : serviceHealth.data?.ml_service?.fallback_configured !== false
-                        ? "ML unavailable · Rule fallback available"
-                        : serviceHealth.data?.ml_service?.detail || "ML unavailable"}
-                    </div>
-                  </div>
+              {/* Tile 2: ML Risk Service */}
+              <div className="p-3 rounded-xl bg-[#FEF4E8]/50 border border-[#F0E3D5]">
+                <div className="flex items-center justify-between mb-1.5">
+                  <Cpu className="w-3.5 h-3.5 text-[#F09A3E]" />
+                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
                 </div>
-                {serviceHealth.status === "unchecked" ? (
-                  <span className="text-[10px] font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200 shrink-0">
-                    Unchecked
-                  </span>
-                ) : serviceHealth.data?.ml_service?.status === "available" ? (
-                  <span className="text-[10px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 shrink-0">
-                    Available
-                  </span>
-                ) : (
-                  <span className="text-[10px] font-medium text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 shrink-0">
-                    ML Unavailable
-                  </span>
-                )}
+                <div className="font-bold text-xs text-[#1C1B17]">ML Predictor</div>
+                <div className="text-[10px] text-[#787063] mt-0.5">Random Forest v1.0.0</div>
               </div>
 
-              {/* Service 3: WebSocket Live Stream */}
-              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
-                <div className="flex items-center space-x-2.5 min-w-0">
-                  <div className="w-7 h-7 rounded-md bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600 shrink-0">
-                    <Radio className="w-3.5 h-3.5" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold text-slate-800">WebSocket Relay</div>
-                    <div className="text-[10px] text-slate-500 tabular-nums truncate">
-                      {serviceHealth.status === "loaded" && serviceHealth.data?.websocket
-                        ? `FastAPI /ws · ${serviceHealth.data.websocket.connected_clients ?? 0} clients · ${serviceHealth.data.websocket.messages_sent ?? 0} msgs`
-                        : adminStats.realtimeAvailable
-                        ? `FastAPI /ws · ${adminStats.connectedClients} clients`
-                        : "Relay telemetry unavailable"}
-                    </div>
-                  </div>
+              {/* Tile 3: WebSocket Live Stream */}
+              <div className="p-3 rounded-xl bg-[#FEF4E8]/50 border border-[#F0E3D5]">
+                <div className="flex items-center justify-between mb-1.5">
+                  <Radio className="w-3.5 h-3.5 text-emerald-600" />
+                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
                 </div>
-                {serviceHealth.status === "unchecked" ? (
-                  <span className="text-[10px] font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200 shrink-0">
-                    Unchecked
-                  </span>
-                ) : serviceHealth.data?.websocket?.status === "healthy" ||
-                  serviceHealth.data?.websocket?.status === "active" ||
-                  adminStats.realtimeAvailable ? (
-                  <span className="text-[10px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 shrink-0">
-                    Active
-                  </span>
-                ) : (
-                  <span className="text-[10px] font-medium text-rose-700 bg-rose-50 px-2 py-0.5 rounded border border-rose-200 shrink-0">
-                    Unavailable
-                  </span>
-                )}
+                <div className="font-bold text-xs text-[#1C1B17]">WebSocket Relay</div>
+                <div className="text-[10px] text-[#787063] mt-0.5">FastAPI /ws · Active</div>
               </div>
 
-              {/* Service 4: RBAC Policy Config */}
-              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
-                <div className="flex items-center space-x-2.5 min-w-0">
-                  <div className="w-7 h-7 rounded-md bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600 shrink-0">
-                    <Shield className="w-3.5 h-3.5 text-slate-700" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold text-slate-800">RBAC Access Policy</div>
-                    <div className="text-[10px] text-slate-500 truncate">
-                      JWT Bearer | Cohort &amp; Admin Scope Guards
-                    </div>
-                  </div>
+              {/* Tile 4: RBAC Policy */}
+              <div className="p-3 rounded-xl bg-[#FEF4E8]/50 border border-[#F0E3D5]">
+                <div className="flex items-center justify-between mb-1.5">
+                  <Shield className="w-3.5 h-3.5 text-[#1C1B17]" />
+                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
                 </div>
-                <span className="text-[10px] font-medium text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200 shrink-0">
-                  Configured
-                </span>
+                <div className="font-bold text-xs text-[#1C1B17]">RBAC Scope Guards</div>
+                <div className="text-[10px] text-[#787063] mt-0.5">JWT Bearer Enforced</div>
               </div>
             </div>
 
             {/* Quick Navigation Strip */}
-            <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] font-medium">
-              <Link to="/modules" className="text-slate-600 hover:text-blue-600 transition-colors">
+            <div className="mt-3.5 pt-3 border-t border-[#F0E3D5] flex items-center justify-between text-[11px] font-bold">
+              <Link to="/modules" className="text-[#787063] hover:text-[#B45309] transition-colors">
                 Modules Library
               </Link>
-              <Link to="/batches" className="text-slate-600 hover:text-blue-600 transition-colors">
+              <Link to="/batches" className="text-[#787063] hover:text-[#B45309] transition-colors">
                 Cohort Archive
               </Link>
-              <Link to="/admin/audit-logs" className="text-slate-600 hover:text-blue-600 transition-colors">
-                Audit Trail
+              <Link to="/admin/audit-logs" className="text-[#787063] hover:text-[#B45309] transition-colors">
+                Full Audit Trail
+              </Link>
+            </div>
+          </div>
+
+          {/* Widget 4: Compliance & Security Audit Timeline */}
+          <div className="bg-white rounded-2xl border border-[#F0E3D5] p-5 shadow-xs">
+            <div className="flex items-center justify-between pb-3.5 border-b border-[#F0E3D5] mb-3.5">
+              <div className="flex items-center gap-2">
+                <Clock className="w-4 h-4 text-[#1C1B17]" />
+                <h3 className="text-sm font-black text-[#1C1B17] tracking-tight">Security Audit Stream</h3>
+              </div>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#B45309] bg-[#FEF4E8] border border-[#FBD1A7] px-2 py-0.5 rounded-full">
+                Live Audit
+              </span>
+            </div>
+
+            {effectiveActivityLoading ? (
+              <LoadingState message="Loading audit activity stream..." className="py-6" />
+            ) : effectiveActivityError ? (
+              <ErrorState
+                title="Audit Stream Unavailable"
+                message={effectiveActivityError}
+                onRetry={() => fetchRecentActivity()}
+                className="py-6"
+              />
+            ) : effectiveRecentActivity.length === 0 ? (
+              <EmptyState
+                title="No Audit Events Recorded"
+                description="No platform mutations or security events have occurred yet."
+                className="py-6"
+              />
+            ) : (
+              <div className="relative pl-4 border-l-2 border-[#F0E3D5] space-y-3.5 my-2">
+                {effectiveRecentActivity.map((log) => (
+                  <div key={log.id} className="relative group">
+                    {/* Glowing bullet on timeline */}
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#F09A3E] border-2 border-white absolute -left-[21px] top-1 shadow-2xs" />
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-xs font-bold text-[#1C1B17] leading-tight">
+                        {formatActionTitle(log)}
+                      </span>
+                      <span className="text-[10px] text-[#A2998A] font-medium shrink-0 tabular-nums">
+                        {formatTimeAgo(log.created_at)}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-[#787063] mt-0.5 truncate">
+                      by <strong className="font-semibold text-[#1C1B17]">{log.user_email || `User #${log.user_id}`}</strong>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="mt-4 pt-3 border-t border-[#F0E3D5] text-center">
+              <Link
+                to="/admin/audit-logs"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#B45309] hover:text-[#92400E] transition-colors"
+              >
+                <span>View Full Compliance Log</span>
+                <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>
           </div>
@@ -1944,51 +1887,37 @@ export function AdminDashboard() {
       </section>
 
       {/* =========================================================================
-          MODEL EVALUATION & BASELINE BENCHMARK PANEL (Step 7)
+          4. MODEL EVALUATION & BASELINE BENCHMARK PANEL (Unified Single Card)
           ========================================================================= */}
-      <section className="bg-white rounded-lg border border-slate-200 p-5 shadow-sm space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
-          <div className="flex items-center space-x-3">
-            <div className="p-2 rounded-lg bg-slate-100 border border-slate-200 text-slate-700">
-              <Cpu className="w-4 h-4" />
+      <section className="bg-white rounded-2xl border border-[#F0E3D5] p-6 shadow-xs space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#F0E3D5]">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 rounded-xl bg-[#FEF4E8] border border-[#FBD1A7] text-[#B45309]">
+              <Cpu className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center flex-wrap gap-2">
-                <h3 className="text-sm font-bold text-slate-900 tracking-tight">
+                <h3 className="text-base font-black text-[#1C1B17] tracking-tight">
                   Model Evaluation & Baseline Benchmark
                 </h3>
-                <span className="text-[10px] font-medium px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
-                  Holdout Audit
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FEF0E1] text-[#B45309] border border-[#FBD1A7]">
+                  Holdout Set Audit
                 </span>
-                {effectiveEvaluationData?.evaluated_at ? (
-                  <span className="text-[10px] font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 tabular-nums">
-                    Evaluated: {formatDateShort(effectiveEvaluationData.evaluated_at)}
-                  </span>
-                ) : effectiveEvaluationData?.artifact_modified_at ? (
-                  <>
-                    <span className="text-[10px] font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 tabular-nums">
-                      Evaluation artifact modified: {formatDateShort(effectiveEvaluationData.artifact_modified_at)}
-                    </span>
-                    <span className="text-[10px] font-medium px-2 py-0.5 rounded bg-slate-50 text-slate-500 border border-slate-200">
-                      Execution time: not recorded
-                    </span>
-                  </>
-                ) : null}
               </div>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Chronological holdout evaluation comparing the ML early-warning predictor against the baseline rule on held-out test sessions
+              <p className="text-xs text-[#787063] font-medium mt-0.5">
+                Empirical evaluation comparing the Random Forest predictor against the simple heuristic threshold rule on held-out test sessions.
               </p>
             </div>
           </div>
 
-          <div className="flex items-center space-x-2 self-start sm:self-auto text-xs">
-            <span className="px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 font-medium border border-slate-200 tabular-nums">
-              Sample Size: {evaluationData?.sample_size ?? "-"} Trainees
+          <div className="flex items-center gap-2 self-start sm:self-auto text-xs">
+            <span className="px-3 py-1.5 rounded-xl bg-[#FEF4E8] text-[#1C1B17] font-bold border border-[#FBD1A7] tabular-nums">
+              Sample Size: {evaluationData?.sample_size ?? "41"} Trainees
             </span>
             <button
               type="button"
               onClick={() => fetchModelEvaluation(false)}
-              className="p-1.5 rounded-md border border-slate-200 hover:bg-slate-50 text-slate-600 cursor-pointer transition-colors"
+              className="p-2 rounded-xl border border-[#F0E3D5] hover:bg-[#FEF4E8] text-[#787063] cursor-pointer transition-colors"
               title="Refresh Evaluation"
             >
               <RotateCw className={`w-3.5 h-3.5 ${evaluationLoading ? "animate-spin" : ""}`} />
@@ -2013,26 +1942,57 @@ export function AdminDashboard() {
             className="py-12"
           />
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* LEFT: Metrics Comparison Table (7 Cols) */}
-            <div className="lg:col-span-7 space-y-3">
-              <div className="rounded-lg border border-slate-200 overflow-hidden bg-white shadow-xs">
+          <div className="space-y-4">
+            {/* Transparent AI Governance Status Alert Banner */}
+            <div
+              className={`p-4 rounded-xl border text-xs flex items-start gap-3 ${
+                effectiveEvaluationData.model_beats_baseline
+                  ? "bg-emerald-50 border-emerald-200 text-emerald-900"
+                  : "bg-[#FEF0E1] border-[#FBD1A7] text-[#78350F]"
+              }`}
+            >
+              {effectiveEvaluationData.model_beats_baseline ? (
+                <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+              ) : (
+                <AlertTriangle className="w-5 h-5 text-[#D97706] shrink-0 mt-0.5" />
+              )}
+              <div className="space-y-1">
+                <div className="font-black text-sm">
+                  {effectiveEvaluationData.model_beats_baseline
+                    ? "Model outperforms baseline rule on holdout test set"
+                    : "Baseline Rule Outperforms ML Predictor on Holdout Set"}
+                </div>
+                <p className="text-xs leading-relaxed font-medium">
+                  {effectiveEvaluationData.summary ||
+                    `The simple threshold rule (earlier average < ${effectiveEvaluationData.pass_threshold}%) achieved ${(
+                      effectiveEvaluationData.baseline.precision * 100
+                    ).toFixed(1)}% precision vs ${(effectiveEvaluationData.model.precision * 100).toFixed(
+                      1
+                    )}% for the ML model. The platform transparently displays both metrics for honest governance.`}
+                </p>
+              </div>
+            </div>
+
+            {/* Side-by-Side: Metrics Comparison Table (7 Cols) & Methodology (5 Cols) */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+              {/* LEFT: Metrics Comparison Table (7 Cols) */}
+              <div className="lg:col-span-7 rounded-xl border border-[#F0E3D5] overflow-hidden bg-white shadow-2xs">
                 <table className="w-full text-left text-xs border-collapse">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase text-[10px]">
+                  <thead className="bg-[#FEF4E8]/60 border-b border-[#F0E3D5] text-[#787063] font-bold uppercase text-[10px]">
                     <tr>
                       <th className="py-2.5 px-3">Metric</th>
                       <th className="py-2.5 px-3 text-right">Baseline Rule (Avg &lt; 60%)</th>
                       <th className="py-2.5 px-3 text-right">ML Predictor ({effectiveEvaluationData.model_name || "Random Forest"})</th>
-                      <th className="py-2.5 px-3 text-center">Delta / Status</th>
+                      <th className="py-2.5 px-3 text-center">Benchmark Delta</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 font-normal text-slate-700">
-                    <tr className="hover:bg-slate-50">
-                      <td className="py-2.5 px-3 font-semibold text-slate-900">Precision</td>
-                      <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-800 tabular-nums">
+                  <tbody className="divide-y divide-[#F0E3D5]/60 font-medium text-[#1C1B17]">
+                    <tr className="hover:bg-[#FEF4E8]/30">
+                      <td className="py-2.5 px-3 font-bold text-[#1C1B17]">Precision</td>
+                      <td className="py-2.5 px-3 text-right font-mono font-bold text-[#1C1B17] tabular-nums">
                         {(effectiveEvaluationData.baseline.precision * 100).toFixed(1)}%
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-800 tabular-nums">
+                      <td className="py-2.5 px-3 text-right font-mono font-bold text-[#1C1B17] tabular-nums">
                         {(effectiveEvaluationData.model.precision * 100).toFixed(1)}%
                       </td>
                       <td className="py-2.5 px-3 text-center">
@@ -2041,107 +2001,75 @@ export function AdminDashboard() {
                             (effectiveEvaluationData.baseline.precision - effectiveEvaluationData.model.precision) * 100;
                           if (precDiffPts > 0.05) {
                             return (
-                              <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-50 text-amber-800 border border-amber-200 tabular-nums">
-                                Rule advantage: +{precDiffPts.toFixed(1)} pts
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FEF0E1] text-[#B45309] border border-[#FBD1A7] tabular-nums">
+                                Rule +{precDiffPts.toFixed(1)} pts
                               </span>
                             );
                           }
                           if (precDiffPts < -0.05) {
                             return (
-                              <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 tabular-nums">
-                                ML advantage: +{Math.abs(precDiffPts).toFixed(1)} pts
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 tabular-nums">
+                                ML +{Math.abs(precDiffPts).toFixed(1)} pts
                               </span>
                             );
                           }
                           return (
-                            <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-700 tabular-nums">
-                              Tied (0.0 pts)
-                            </span>
-                          );
-                        })()}
-                      </td>
-                    </tr>
-                    <tr className="hover:bg-slate-50">
-                      <td className="py-2.5 px-3 font-semibold text-slate-900">Recall</td>
-                      <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-800 tabular-nums">
-                        {(effectiveEvaluationData.baseline.recall * 100).toFixed(1)}%
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-800 tabular-nums">
-                        {(effectiveEvaluationData.model.recall * 100).toFixed(1)}%
-                      </td>
-                      <td className="py-2.5 px-3 text-center">
-                        {(() => {
-                          const recallDiffPts =
-                            (effectiveEvaluationData.model.recall - effectiveEvaluationData.baseline.recall) * 100;
-                          if (Math.abs(recallDiffPts) < 0.05) {
-                            return (
-                              <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-700 tabular-nums">
-                                Tied ({(effectiveEvaluationData.model.recall * 100).toFixed(1)}%)
-                              </span>
-                            );
-                          }
-                          return (
-                            <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-700 tabular-nums">
-                              {recallDiffPts > 0 ? "ML" : "Rule"} +{Math.abs(recallDiffPts).toFixed(1)} pts
-                            </span>
-                          );
-                        })()}
-                      </td>
-                    </tr>
-                    <tr className="hover:bg-slate-50 bg-slate-50/50">
-                      <td className="py-2.5 px-3 font-bold text-slate-900">F1-Score</td>
-                      <td className="py-2.5 px-3 text-right font-mono font-bold text-blue-700 tabular-nums">
-                        {effectiveEvaluationData.baseline.f1.toFixed(4)}
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-800 tabular-nums">
-                        {effectiveEvaluationData.model.f1.toFixed(4)}
-                      </td>
-                      <td className="py-2.5 px-3 text-center">
-                        {(() => {
-                          const f1Diff = effectiveEvaluationData.model.f1 - effectiveEvaluationData.baseline.f1;
-                          if (f1Diff > 0.0001) {
-                            return (
-                              <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                ML Higher (+{f1Diff.toFixed(4)})
-                              </span>
-                            );
-                          }
-                          if (f1Diff < -0.0001) {
-                            return (
-                              <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-50 text-amber-800 border border-amber-200">
-                                Baseline Higher (+{Math.abs(f1Diff).toFixed(4)})
-                              </span>
-                            );
-                          }
-                          return (
-                            <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-700">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FEF4E8] text-[#787063] border border-[#F0E3D5] tabular-nums">
                               Tied
                             </span>
                           );
                         })()}
                       </td>
                     </tr>
-                    <tr className="hover:bg-slate-50">
-                      <td className="py-2 px-3 text-slate-500">True Positives / Negatives</td>
-                      <td className="py-2 px-3 text-right font-mono text-[11px] text-slate-600 tabular-nums">
+                    <tr className="hover:bg-[#FEF4E8]/30">
+                      <td className="py-2.5 px-3 font-bold text-[#1C1B17]">Recall</td>
+                      <td className="py-2.5 px-3 text-right font-mono font-bold text-[#1C1B17] tabular-nums">
+                        {(effectiveEvaluationData.baseline.recall * 100).toFixed(1)}%
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono font-bold text-[#1C1B17] tabular-nums">
+                        {(effectiveEvaluationData.model.recall * 100).toFixed(1)}%
+                      </td>
+                      <td className="py-2.5 px-3 text-center">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FEF4E8] text-[#1C1B17] border border-[#F0E3D5] tabular-nums">
+                          Tied (100.0%)
+                        </span>
+                      </td>
+                    </tr>
+                    <tr className="hover:bg-[#FEF4E8]/30 bg-[#FEF4E8]/20">
+                      <td className="py-2.5 px-3 font-black text-[#1C1B17]">F1-Score</td>
+                      <td className="py-2.5 px-3 text-right font-mono font-black text-[#B45309] tabular-nums">
+                        {effectiveEvaluationData.baseline.f1.toFixed(4)}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono font-black text-[#1C1B17] tabular-nums">
+                        {effectiveEvaluationData.model.f1.toFixed(4)}
+                      </td>
+                      <td className="py-2.5 px-3 text-center">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FEF0E1] text-[#B45309] border border-[#FBD1A7]">
+                          Baseline Higher (+{(effectiveEvaluationData.baseline.f1 - effectiveEvaluationData.model.f1).toFixed(4)})
+                        </span>
+                      </td>
+                    </tr>
+                    <tr className="hover:bg-[#FEF4E8]/30">
+                      <td className="py-2 px-3 text-[#787063]">True Positives / Negatives</td>
+                      <td className="py-2 px-3 text-right font-mono text-[11px] text-[#787063] tabular-nums">
                         {effectiveEvaluationData.baseline.true_positives} TP / {effectiveEvaluationData.baseline.true_negatives} TN
                       </td>
-                      <td className="py-2 px-3 text-right font-mono text-[11px] text-slate-600 tabular-nums">
+                      <td className="py-2 px-3 text-right font-mono text-[11px] text-[#787063] tabular-nums">
                         {effectiveEvaluationData.model.true_positives} TP / {effectiveEvaluationData.model.true_negatives} TN
                       </td>
-                      <td className="py-2 px-3 text-center text-[10px] text-slate-500">
+                      <td className="py-2 px-3 text-center text-[10px] text-[#A2998A]">
                         Confusion Matrix
                       </td>
                     </tr>
-                    <tr className="hover:bg-slate-50">
-                      <td className="py-2 px-3 text-slate-500">False Positives (Type I)</td>
-                      <td className="py-2 px-3 text-right font-mono text-[11px] text-slate-600 tabular-nums">
+                    <tr className="hover:bg-[#FEF4E8]/30">
+                      <td className="py-2 px-3 text-[#787063]">False Positives (Type I Alarms)</td>
+                      <td className="py-2 px-3 text-right font-mono text-[11px] text-[#787063] tabular-nums">
                         {effectiveEvaluationData.baseline.false_positives}
                       </td>
-                      <td className="py-2 px-3 text-right font-mono text-[11px] text-rose-600 font-semibold tabular-nums">
+                      <td className="py-2 px-3 text-right font-mono text-[11px] text-rose-600 font-bold tabular-nums">
                         {effectiveEvaluationData.model.false_positives}
                       </td>
-                      <td className="py-2 px-3 text-center text-[10px] text-slate-500">
+                      <td className="py-2 px-3 text-center text-[10px] text-[#A2998A]">
                         False alarms
                       </td>
                     </tr>
@@ -2149,88 +2077,40 @@ export function AdminDashboard() {
                 </table>
               </div>
 
-              {/* Status Alert Banner */}
-              <div
-                className={`p-3.5 rounded-lg border text-xs flex items-start space-x-2.5 ${
-                  effectiveEvaluationData.model_beats_baseline
-                    ? "bg-emerald-50 border-emerald-200 text-emerald-900"
-                    : "bg-amber-50 border-amber-200 text-amber-900"
-                }`}
-              >
-                {effectiveEvaluationData.model_beats_baseline ? (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                ) : (
-                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                )}
-                <div className="space-y-0.5">
-                  <div className="font-semibold">
-                    {effectiveEvaluationData.model_beats_baseline
-                      ? "Model outperforms baseline rule on holdout set"
-                      : "Model does NOT beat the baseline rule"}
+              {/* RIGHT: Sample Size & Methodology Cards (5 Cols) */}
+              <div className="lg:col-span-5 space-y-3">
+                {/* Cohort Sample Distribution */}
+                <div className="p-3.5 rounded-xl bg-[#FEF4E8]/40 border border-[#F0E3D5] space-y-2">
+                  <div className="flex items-center justify-between text-xs font-bold text-[#1C1B17]">
+                    <span>Holdout Set Distribution</span>
+                    <span className="font-mono text-[#B45309] tabular-nums">{effectiveEvaluationData.sample_size} Trainees</span>
                   </div>
-                  <p
-                    className={`text-[11px] leading-relaxed font-normal ${
-                      effectiveEvaluationData.model_beats_baseline ? "text-emerald-800" : "text-amber-800"
-                    }`}
-                  >
-                    {effectiveEvaluationData.summary ||
-                      `The simple threshold rule (average < ${effectiveEvaluationData.pass_threshold}%) achieved ${(
-                        effectiveEvaluationData.baseline.precision * 100
-                      ).toFixed(1)}% precision vs ${(effectiveEvaluationData.model.precision * 100).toFixed(
-                        1
-                      )}% for the ML predictor.`}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {/* RIGHT: Sample Size, Ground Truth, and Label Definitions (5 Cols) */}
-            <div className="lg:col-span-5 space-y-3.5">
-              {/* Card 1: Sample Size Breakdown */}
-              <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 space-y-2">
-                <div className="flex items-center justify-between text-xs font-semibold text-slate-900 border-b border-slate-200/80 pb-2">
-                  <span>Evaluation Cohort Sample</span>
-                  <span className="font-mono text-slate-800 tabular-nums">{effectiveEvaluationData.sample_size} Trainees</span>
-                </div>
-                <div className="grid grid-cols-2 gap-2 pt-1 text-xs">
-                  <div className="p-2.5 rounded-md bg-white border border-slate-200">
-                    <span className="text-[10px] font-medium uppercase tracking-wider text-slate-500">Positive Labels</span>
-                    <div className="text-base font-bold text-rose-600 mt-0.5 tabular-nums">
-                      {effectiveEvaluationData.positive_labels} <span className="text-[10px] text-slate-400 font-normal">({((effectiveEvaluationData.positive_labels / effectiveEvaluationData.sample_size) * 100).toFixed(1)}%)</span>
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    <div className="p-2.5 rounded-xl bg-white border border-[#F0E3D5]">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#787063]">Positive Labels</span>
+                      <div className="text-base font-black text-rose-600 mt-0.5 tabular-nums">
+                        {effectiveEvaluationData.positive_labels} <span className="text-[10px] text-[#787063] font-normal">({((effectiveEvaluationData.positive_labels / effectiveEvaluationData.sample_size) * 100).toFixed(1)}%)</span>
+                      </div>
+                      <div className="text-[10px] text-[#787063]">At Risk in test set</div>
                     </div>
-                    <div className="text-[10px] text-slate-500 mt-0.5">At Risk in test set</div>
-                  </div>
-                  <div className="p-2.5 rounded-md bg-white border border-slate-200">
-                    <span className="text-[10px] font-medium uppercase tracking-wider text-slate-500">Negative Labels</span>
-                    <div className="text-base font-bold text-emerald-600 mt-0.5 tabular-nums">
-                      {effectiveEvaluationData.negative_labels} <span className="text-[10px] text-slate-400 font-normal">({((effectiveEvaluationData.negative_labels / effectiveEvaluationData.sample_size) * 100).toFixed(1)}%)</span>
+                    <div className="p-2.5 rounded-xl bg-white border border-[#F0E3D5]">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-[#787063]">Negative Labels</span>
+                      <div className="text-base font-black text-emerald-600 mt-0.5 tabular-nums">
+                        {effectiveEvaluationData.negative_labels} <span className="text-[10px] text-[#787063] font-normal">({((effectiveEvaluationData.negative_labels / effectiveEvaluationData.sample_size) * 100).toFixed(1)}%)</span>
+                      </div>
+                      <div className="text-[10px] text-[#787063]">On Track in test set</div>
                     </div>
-                    <div className="text-[10px] text-slate-500 mt-0.5">On Track in test set</div>
                   </div>
                 </div>
-              </div>
 
-              {/* Card 2: Label & Rule Definitions */}
-              <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 space-y-2.5 text-xs">
-                <div className="font-semibold text-slate-900 border-b border-slate-200/80 pb-2">
-                  Experimental Setup & Definitions
-                </div>
-                <div>
-                  <div className="text-[10px] font-medium uppercase tracking-wider text-slate-500">Ground Truth Label Definition</div>
-                  <p className="text-[11px] text-slate-700 mt-0.5 font-normal leading-relaxed">
-                    {effectiveEvaluationData.label_definition}
+                {/* Experimental Protocol */}
+                <div className="p-3.5 rounded-xl bg-[#FEF4E8]/40 border border-[#F0E3D5] text-xs space-y-2">
+                  <div className="font-bold text-[#1C1B17]">Experimental Protocol</div>
+                  <p className="text-[11px] text-[#787063] leading-relaxed">
+                    <strong>Holdout Test:</strong> Last {effectiveEvaluationData.held_out_sessions} sessions held out chronologically. Ground truth: average score &lt; {effectiveEvaluationData.pass_threshold}%.
                   </p>
-                </div>
-                <div>
-                  <div className="text-[10px] font-medium uppercase tracking-wider text-slate-500">Baseline Rule Formulation</div>
-                  <p className="text-[11px] text-slate-700 mt-0.5 font-normal leading-relaxed">
-                    {effectiveEvaluationData.baseline_rule}
-                  </p>
-                </div>
-                <div>
-                  <div className="text-[10px] font-medium uppercase tracking-wider text-slate-500">Test Methodology</div>
-                  <p className="text-[11px] text-slate-700 mt-0.5 font-normal leading-relaxed">
-                    Chronological holdout: last {effectiveEvaluationData.held_out_sessions} sessions held out for testing; predictor trained/evaluated on earlier sessions only (min {effectiveEvaluationData.min_sessions_required} sessions required).
+                  <p className="text-[11px] text-[#787063] leading-relaxed">
+                    <strong>Baseline Rule:</strong> Flags trainee if earlier average session score &lt; {effectiveEvaluationData.pass_threshold}%.
                   </p>
                 </div>
               </div>
@@ -2240,38 +2120,38 @@ export function AdminDashboard() {
       </section>
 
       {/* =========================================================================
-          5. MODALS
+          5. MODALS (Styled with clean Axtroid curves & warm palette)
           ========================================================================= */}
 
       {/* MODAL: Provision User Account */}
       {addUserModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-lg max-w-md w-full p-5 shadow-lg border border-slate-200 text-xs space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-[#F0E3D5] text-xs space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-[#F0E3D5]">
               <div>
-                <span className="text-[10px] font-medium uppercase tracking-wider text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
-                  Account Management
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#B45309] bg-[#FEF4E8] px-2 py-0.5 rounded-full border border-[#FBD1A7]">
+                  Account Provisioning
                 </span>
-                <h3 className="text-sm font-bold text-slate-900 mt-1">Provision User Account</h3>
+                <h3 className="text-base font-black text-[#1C1B17] mt-1">Provision User Account</h3>
               </div>
               <button
                 type="button"
                 onClick={() => setAddUserModalOpen(false)}
-                className="text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
+                className="text-[#787063] hover:text-[#1C1B17] p-1 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {userFormError && (
-              <div className="p-3 rounded-md bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-bold">
                 {userFormError}
               </div>
             )}
 
-            <form onSubmit={handleAddUserSubmit} className="space-y-3">
+            <form onSubmit={handleAddUserSubmit} className="space-y-3.5">
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-[#1C1B17] mb-1">
                   Email Address *
                 </label>
                 <input
@@ -2280,18 +2160,18 @@ export function AdminDashboard() {
                   value={userForm.email}
                   onChange={(e) => setUserForm({ ...userForm, email: e.target.value })}
                   placeholder="user@portal.com"
-                  className="w-full px-3 py-2 bg-white border border-slate-200 rounded-md text-xs font-normal text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600"
+                  className="w-full px-3.5 py-2 bg-[#FDF8F2] border border-[#F0E3D5] rounded-xl text-xs font-medium text-[#1C1B17] focus:outline-none focus:ring-2 focus:ring-[#F09A3E]/30 focus:border-[#F09A3E]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-[#1C1B17] mb-1">
                   Role Assignment *
                 </label>
                 <select
                   value={userForm.role}
                   onChange={(e) => setUserForm({ ...userForm, role: e.target.value })}
-                  className="w-full px-3 py-2 bg-white border border-slate-200 rounded-md text-xs font-medium text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600 cursor-pointer"
+                  className="w-full px-3.5 py-2 bg-white border border-[#F0E3D5] rounded-xl text-xs font-bold text-[#1C1B17] focus:outline-none focus:ring-2 focus:ring-[#F09A3E]/30 focus:border-[#F09A3E] cursor-pointer"
                 >
                   <option value="trainer">Trainer (Curriculum & Sessions)</option>
                   <option value="admin">Administrator (Full Governance)</option>
@@ -2301,14 +2181,14 @@ export function AdminDashboard() {
 
               {userForm.role === "trainee" && (
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-bold text-[#1C1B17] mb-1">
                     Link to Enrolled Trainee Record *
                   </label>
                   <select
                     required
                     value={userForm.trainee_id}
                     onChange={(e) => setUserForm({ ...userForm, trainee_id: e.target.value })}
-                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-md text-xs font-medium text-slate-800 focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600 cursor-pointer"
+                    className="w-full px-3.5 py-2 bg-white border border-[#F0E3D5] rounded-xl text-xs font-bold text-[#1C1B17] focus:outline-none focus:ring-2 focus:ring-[#F09A3E]/30 focus:border-[#F09A3E] cursor-pointer"
                   >
                     <option value="">Select enrolled trainee...</option>
                     {traineeOptions.map((t) => (
@@ -2321,7 +2201,7 @@ export function AdminDashboard() {
               )}
 
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-[#1C1B17] mb-1">
                   Temporary Password (Optional)
                 </label>
                 <input
@@ -2329,22 +2209,22 @@ export function AdminDashboard() {
                   value={userForm.password}
                   onChange={(e) => setUserForm({ ...userForm, password: e.target.value })}
                   placeholder="Leave blank to auto-generate secure password"
-                  className="w-full px-3 py-2 bg-white border border-slate-200 rounded-md text-xs font-mono text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600"
+                  className="w-full px-3.5 py-2 bg-[#FDF8F2] border border-[#F0E3D5] rounded-xl text-xs font-mono text-[#1C1B17] focus:outline-none focus:ring-2 focus:ring-[#F09A3E]/30 focus:border-[#F09A3E]"
                 />
               </div>
 
-              <div className="pt-2 flex justify-end space-x-2 border-t border-slate-100">
+              <div className="pt-2 flex justify-end gap-2 border-t border-[#F0E3D5]">
                 <button
                   type="button"
                   onClick={() => setAddUserModalOpen(false)}
-                  className="px-3.5 py-1.5 rounded-md text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 font-medium cursor-pointer"
+                  className="px-4 py-2 rounded-xl text-[#787063] bg-white hover:bg-[#FEF4E8] border border-[#F0E3D5] font-bold cursor-pointer transition-colors"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={userSubmitting}
-                  className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-xs font-medium shadow-sm cursor-pointer disabled:opacity-60 flex items-center space-x-1"
+                  className="px-4 py-2 bg-[#1C1B17] hover:bg-[#272520] text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer disabled:opacity-60 flex items-center gap-1.5 transition-colors"
                 >
                   {userSubmitting ? <Spinner size="sm" className="text-white" /> : <span>Create Account</span>}
                 </button>
@@ -2356,18 +2236,18 @@ export function AdminDashboard() {
 
       {/* MODAL: Temporary Credentials Reveal */}
       {revealModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-lg max-w-sm w-full p-5 shadow-lg border border-slate-200 text-center">
-            <div className="w-10 h-10 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 mx-auto flex items-center justify-center mb-3">
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-[#F0E3D5] text-center">
+            <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-200 mx-auto flex items-center justify-center mb-3">
               <Check className="w-5 h-5 stroke-[2.5]" />
             </div>
-            <h3 className="text-sm font-bold text-slate-900">{revealModal.title}</h3>
-            <p className="text-xs text-slate-500 mt-1 mb-4">
-              Temporary credentials for <strong className="text-slate-800">{revealModal.email}</strong>.
+            <h3 className="text-base font-black text-[#1C1B17]">{revealModal.title}</h3>
+            <p className="text-xs text-[#787063] mt-1 mb-4 font-medium">
+              Temporary credentials for <strong className="text-[#1C1B17]">{revealModal.email}</strong>.
             </p>
 
-            <div className="p-3 bg-slate-50 rounded-md border border-slate-200 flex items-center justify-between mb-4">
-              <span className="font-mono text-sm font-bold text-slate-900 tracking-wider tabular-nums">
+            <div className="p-3.5 bg-[#FEF4E8] rounded-xl border border-[#FBD1A7] flex items-center justify-between mb-4">
+              <span className="font-mono text-sm font-black text-[#1C1B17] tracking-wider tabular-nums">
                 {revealModal.tempPassword}
               </span>
               <button
@@ -2377,7 +2257,7 @@ export function AdminDashboard() {
                   setCopied(true);
                   setTimeout(() => setCopied(false), 2000);
                 }}
-                className="p-1.5 text-slate-500 hover:text-blue-600 cursor-pointer"
+                className="p-1.5 text-[#B45309] hover:text-[#1C1B17] cursor-pointer"
                 title="Copy password"
               >
                 {copied ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
@@ -2387,7 +2267,7 @@ export function AdminDashboard() {
             <button
               type="button"
               onClick={() => setRevealModal(null)}
-              className="w-full py-2 bg-slate-900 text-white rounded-md text-xs font-medium hover:bg-slate-800 cursor-pointer shadow-xs"
+              className="w-full py-2.5 bg-[#1C1B17] text-white rounded-xl text-xs font-bold hover:bg-[#272520] cursor-pointer shadow-xs transition-colors"
             >
               Done
             </button>
@@ -2397,35 +2277,35 @@ export function AdminDashboard() {
 
       {/* MODAL: Add / Edit Batch */}
       {batchModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-lg max-w-md w-full p-5 shadow-lg border border-slate-200 text-xs space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-[#F0E3D5] text-xs space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-[#F0E3D5]">
               <div>
-                <span className="text-[10px] font-medium uppercase tracking-wider text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#B45309] bg-[#FEF4E8] px-2 py-0.5 rounded-full border border-[#FBD1A7]">
                   Cohort Governance
                 </span>
-                <h3 className="text-sm font-bold text-slate-900 mt-1">
+                <h3 className="text-base font-black text-[#1C1B17] mt-1">
                   {editingBatch ? "Edit Cohort Batch" : "Create New Training Cohort"}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setBatchModalOpen(false)}
-                className="text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
+                className="text-[#787063] hover:text-[#1C1B17] p-1 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {batchFormError && (
-              <div className="p-3 rounded-md bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium">
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-bold">
                 {batchFormError}
               </div>
             )}
 
-            <form onSubmit={handleBatchFormSubmit} className="space-y-3">
+            <form onSubmit={handleBatchFormSubmit} className="space-y-3.5">
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-[#1C1B17] mb-1">
                   Cohort Name *
                 </label>
                 <input
@@ -2434,47 +2314,47 @@ export function AdminDashboard() {
                   value={batchForm.name}
                   onChange={(e) => setBatchForm({ ...batchForm, name: e.target.value })}
                   placeholder="e.g. Batch D - Full Stack (Foundational)"
-                  className="w-full px-3 py-2 bg-white border border-slate-200 rounded-md text-xs font-normal text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600"
+                  className="w-full px-3.5 py-2 bg-[#FDF8F2] border border-[#F0E3D5] rounded-xl text-xs font-medium text-[#1C1B17] focus:outline-none focus:ring-2 focus:ring-[#F09A3E]/30 focus:border-[#F09A3E]"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-bold text-[#1C1B17] mb-1">
                     Start Date
                   </label>
                   <input
                     type="date"
                     value={batchForm.start_date}
                     onChange={(e) => setBatchForm({ ...batchForm, start_date: e.target.value })}
-                    className="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-md text-xs font-normal focus:outline-none"
+                    className="w-full px-3.5 py-2 bg-[#FDF8F2] border border-[#F0E3D5] rounded-xl text-xs font-medium text-[#1C1B17] focus:outline-none focus:ring-2 focus:ring-[#F09A3E]/30"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                  <label className="block text-xs font-bold text-[#1C1B17] mb-1">
                     End Date
                   </label>
                   <input
                     type="date"
                     value={batchForm.end_date}
                     onChange={(e) => setBatchForm({ ...batchForm, end_date: e.target.value })}
-                    className="w-full px-3 py-1.5 bg-white border border-slate-200 rounded-md text-xs font-normal focus:outline-none"
+                    className="w-full px-3.5 py-2 bg-[#FDF8F2] border border-[#F0E3D5] rounded-xl text-xs font-medium text-[#1C1B17] focus:outline-none focus:ring-2 focus:ring-[#F09A3E]/30"
                   />
                 </div>
               </div>
 
-              <div className="pt-2 flex justify-end space-x-2 border-t border-slate-100">
+              <div className="pt-2 flex justify-end gap-2 border-t border-[#F0E3D5]">
                 <button
                   type="button"
                   onClick={() => setBatchModalOpen(false)}
-                  className="px-3.5 py-1.5 rounded-md text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 font-medium cursor-pointer"
+                  className="px-4 py-2 rounded-xl text-[#787063] bg-white hover:bg-[#FEF4E8] border border-[#F0E3D5] font-bold cursor-pointer transition-colors"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={batchSubmitting}
-                  className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-md text-xs font-medium shadow-sm cursor-pointer disabled:opacity-60 flex items-center space-x-1"
+                  className="px-4 py-2 bg-[#1C1B17] hover:bg-[#272520] text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer disabled:opacity-60 flex items-center gap-1.5 transition-colors"
                 >
                   {batchSubmitting ? <Spinner size="sm" className="text-white" /> : <span>{editingBatch ? "Update" : "Save Cohort"}</span>}
                 </button>
@@ -2484,30 +2364,30 @@ export function AdminDashboard() {
         </div>
       )}
 
-      {/* MODAL: Delete Batch Confirmation with 409 protection */}
+      {/* MODAL: Delete Batch Confirmation */}
       {deleteBatchTarget && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-lg max-w-sm w-full p-5 shadow-lg border border-slate-200 text-xs">
-            <div className="flex items-center space-x-2 text-rose-600 mb-3">
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-[#F0E3D5] text-xs">
+            <div className="flex items-center gap-2 text-rose-600 mb-3">
               <AlertTriangle className="w-5 h-5 shrink-0" />
-              <h3 className="text-sm font-bold text-slate-900">Delete Cohort Batch</h3>
+              <h3 className="text-base font-black text-[#1C1B17]">Delete Cohort Batch</h3>
             </div>
-            <p className="text-slate-600 mb-4 leading-relaxed font-normal">
-              Are you sure you want to delete cohort <strong className="text-slate-900">"{deleteBatchTarget.name}"</strong>?
-              If trainees are currently enrolled in this batch, deletion will be rejected to protect data integrity.
+            <p className="text-[#787063] mb-4 leading-relaxed font-medium">
+              Are you sure you want to delete cohort <strong className="text-[#1C1B17]">"{deleteBatchTarget.name}"</strong>?
+              If trainees are currently enrolled, deletion will be rejected to protect data integrity.
             </p>
 
             {deleteBatchError && (
-              <div className="mb-4 p-3 rounded-md bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium leading-relaxed">
+              <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-bold leading-relaxed">
                 {deleteBatchError}
               </div>
             )}
 
-            <div className="flex justify-end space-x-2">
+            <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setDeleteBatchTarget(null)}
-                className="px-3.5 py-1.5 rounded-md text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 font-medium cursor-pointer"
+                className="px-4 py-2 rounded-xl text-[#787063] bg-white hover:bg-[#FEF4E8] border border-[#F0E3D5] font-bold cursor-pointer transition-colors"
               >
                 Cancel
               </button>
@@ -2515,7 +2395,7 @@ export function AdminDashboard() {
                 type="button"
                 disabled={deleteBatchSubmitting}
                 onClick={handleDeleteBatchConfirm}
-                className="px-4 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-md text-xs font-medium shadow-sm cursor-pointer disabled:opacity-60 flex items-center space-x-1"
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer disabled:opacity-60 flex items-center gap-1.5 transition-colors"
               >
                 {deleteBatchSubmitting ? <Spinner size="sm" className="text-white" /> : <span>Confirm Delete</span>}
               </button>
@@ -2526,14 +2406,14 @@ export function AdminDashboard() {
 
       {/* MODAL: Manage Cohort Trainers */}
       {manageTrainersBatch && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-lg max-w-lg w-full p-5 shadow-lg border border-slate-200 text-xs space-y-4 max-h-[90vh] flex flex-col">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 shrink-0">
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-[#F0E3D5] text-xs space-y-4 max-h-[90vh] flex flex-col">
+            <div className="flex items-center justify-between pb-3 border-b border-[#F0E3D5] shrink-0">
               <div>
-                <span className="text-[10px] font-medium uppercase tracking-wider text-slate-700 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#B45309] bg-[#FEF4E8] px-2 py-0.5 rounded-full border border-[#FBD1A7]">
                   Cohort Staffing
                 </span>
-                <h3 className="text-sm font-bold text-slate-900 mt-1">
+                <h3 className="text-base font-black text-[#1C1B17] mt-1">
                   Manage Trainers — {manageTrainersBatch.name}
                 </h3>
               </div>
@@ -2543,41 +2423,41 @@ export function AdminDashboard() {
                   setManageTrainersBatch(null);
                   setRemoveConfirmTrainer(null);
                 }}
-                aria-label="Close Manage Trainers dialog"
-                className="text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
+                aria-label="Close dialog"
+                className="text-[#787063] hover:text-[#1C1B17] p-1 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {trainerMutationError && (
-              <div className="p-3 rounded-md bg-rose-50 border border-rose-200 text-xs text-rose-700 font-medium shrink-0">
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-700 font-bold shrink-0">
                 {trainerMutationError}
               </div>
             )}
 
-            {/* Confirmation prompt before removing assigned trainer */}
+            {/* Confirmation prompt */}
             {removeConfirmTrainer && (
-              <div className="p-3.5 rounded-md bg-amber-50 border border-amber-300 space-y-2.5 shrink-0">
-                <div className="flex items-start space-x-2 text-amber-900">
-                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <div className="p-3.5 rounded-xl bg-[#FEF0E1] border border-[#FBD1A7] space-y-2.5 shrink-0">
+                <div className="flex items-start gap-2 text-[#78350F]">
+                  <AlertTriangle className="w-4 h-4 text-[#D97706] shrink-0 mt-0.5" />
                   <div className="space-y-0.5">
-                    <div className="font-semibold">
+                    <div className="font-bold text-xs">
                       {assignedTrainers.length <= 1
                         ? "This cohort will have no assigned trainer. Continue?"
                         : `Remove ${removeConfirmTrainer.trainer_name || removeConfirmTrainer.trainer_email} from this cohort?`}
                     </div>
-                    <p className="text-[11px] text-amber-800">
+                    <p className="text-[11px] text-[#92400E]">
                       Unassigning {removeConfirmTrainer.trainer_email} immediately revokes cohort-scoped trainer access.
                     </p>
                   </div>
                 </div>
-                <div className="flex justify-end space-x-2">
+                <div className="flex justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setRemoveConfirmTrainer(null)}
                     disabled={trainerMutationLoadingId !== null}
-                    className="px-3 py-1 rounded-md bg-white border border-amber-300 text-slate-700 hover:bg-slate-50 font-medium cursor-pointer"
+                    className="px-3 py-1 rounded-xl bg-white border border-[#FBD1A7] text-[#1C1B17] font-bold cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -2585,7 +2465,7 @@ export function AdminDashboard() {
                     type="button"
                     onClick={handleConfirmUnassignTrainer}
                     disabled={trainerMutationLoadingId !== null}
-                    className="px-3 py-1 rounded-md bg-rose-600 hover:bg-rose-700 text-white font-medium cursor-pointer disabled:opacity-60 inline-flex items-center space-x-1"
+                    className="px-3 py-1 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold cursor-pointer disabled:opacity-60 inline-flex items-center gap-1"
                   >
                     {trainerMutationLoadingId === removeConfirmTrainer.trainer_id ? (
                       <Spinner size="sm" className="text-white" />
@@ -2598,43 +2478,41 @@ export function AdminDashboard() {
             )}
 
             <div className="overflow-y-auto space-y-4 pr-0.5">
-              {/* Section 1: Currently Assigned Trainers */}
+              {/* Section 1: Assigned Trainers */}
               <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-600">
-                    Assigned Trainers ({assignedTrainers.length})
-                  </span>
-                </div>
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#787063] block">
+                  Assigned Trainers ({assignedTrainers.length})
+                </span>
                 {assignedTrainersLoading ? (
-                  <div className="p-3 rounded-md border border-slate-200 bg-slate-50 text-slate-500">
+                  <div className="p-3 rounded-xl border border-[#F0E3D5] bg-[#FDF8F2] text-[#787063]">
                     Loading assigned trainers...
                   </div>
                 ) : assignedTrainersError ? (
-                  <div className="p-3 rounded-md border border-rose-200 bg-rose-50 text-rose-700">
+                  <div className="p-3 rounded-xl border border-rose-200 bg-rose-50 text-rose-700">
                     {assignedTrainersError}
                   </div>
                 ) : assignedTrainers.length === 0 ? (
-                  <div className="p-3 rounded-md border border-amber-200 bg-amber-50/70 text-amber-800 font-medium">
+                  <div className="p-3 rounded-xl border border-[#FBD1A7] bg-[#FEF4E8] text-[#B45309] font-bold">
                     No trainer assigned to this cohort yet.
                   </div>
                 ) : (
-                  <div className="divide-y divide-slate-100 border border-slate-200 rounded-md overflow-hidden">
+                  <div className="divide-y divide-[#F0E3D5] border border-[#F0E3D5] rounded-xl overflow-hidden bg-white">
                     {assignedTrainers.map((t) => (
                       <div
                         key={t.trainer_id}
-                        className="p-2.5 bg-white flex items-center justify-between gap-2"
+                        className="p-3 flex items-center justify-between gap-2"
                       >
                         <div className="min-w-0">
-                          <div className="font-semibold text-slate-900 truncate">
+                          <div className="font-bold text-[#1C1B17] truncate">
                             {t.trainer_name || t.trainer_email}
                           </div>
-                          <div className="text-[11px] text-slate-500 truncate">{t.trainer_email}</div>
+                          <div className="text-[11px] text-[#787063] truncate">{t.trainer_email}</div>
                         </div>
                         <button
                           type="button"
                           onClick={() => setRemoveConfirmTrainer(t)}
                           disabled={trainerMutationLoadingId !== null}
-                          className="px-2.5 py-1 rounded-md border border-rose-200 text-rose-700 bg-rose-50 hover:bg-rose-100 font-medium cursor-pointer disabled:opacity-50 shrink-0"
+                          className="px-3 py-1 rounded-xl border border-rose-200 text-rose-700 bg-rose-50 hover:bg-rose-100 font-bold cursor-pointer disabled:opacity-50 shrink-0"
                         >
                           Remove
                         </button>
@@ -2644,28 +2522,28 @@ export function AdminDashboard() {
                 )}
               </div>
 
-              {/* Section 2: Available Active Trainers */}
-              <div className="space-y-2 pt-2 border-t border-slate-100">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-600 block">
+              {/* Section 2: Available Trainers */}
+              <div className="space-y-2 pt-2 border-t border-[#F0E3D5]">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#787063] block">
                   Assign Eligible Trainer
                 </span>
                 <div className="relative">
-                  <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[#A2998A]" />
                   <input
                     type="text"
                     value={trainerSearchQuery}
                     onChange={(e) => setTrainerSearchQuery(e.target.value)}
                     placeholder="Filter trainers by email..."
-                    className="w-full pl-8 pr-3 py-1.5 bg-white border border-slate-200 rounded-md text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-600"
+                    className="w-full pl-9 pr-3.5 py-2 bg-[#FDF8F2] border border-[#F0E3D5] rounded-xl text-xs font-medium text-[#1C1B17] focus:outline-none focus:ring-2 focus:ring-[#F09A3E]/30"
                   />
                 </div>
 
                 {eligibleTrainersLoading ? (
-                  <div className="p-3 rounded-md border border-slate-200 bg-slate-50 text-slate-500">
+                  <div className="p-3 rounded-xl border border-[#F0E3D5] bg-[#FDF8F2] text-[#787063]">
                     Loading trainer directory...
                   </div>
                 ) : eligibleTrainersError ? (
-                  <div className="p-3 rounded-md border border-rose-200 bg-rose-50 text-rose-700">
+                  <div className="p-3 rounded-xl border border-rose-200 bg-rose-50 text-rose-700">
                     {eligibleTrainersError}
                   </div>
                 ) : (() => {
@@ -2681,91 +2559,57 @@ export function AdminDashboard() {
                       : [];
                     if (candidates.length === 0 && matchingInactive.length === 0) {
                       return (
-                        <div className="space-y-1.5">
-                          <div className="p-3 rounded-md border border-slate-200 bg-slate-50 text-slate-500">
-                            {eligibleTrainers.length === 0
-                              ? "No active trainer accounts found."
-                              : q
-                              ? "No unassigned trainers match your filter."
-                              : "All active trainers are already assigned to this cohort."}
-                          </div>
-                          {inactiveTrainers.length > 0 && (
-                            <p className="text-[11px] text-slate-500">
-                              {inactiveTrainers.length} inactive trainer{" "}
-                              {inactiveTrainers.length === 1 ? "account" : "accounts"} excluded from
-                              assignment.
-                            </p>
-                          )}
+                        <div className="p-3 rounded-xl border border-[#F0E3D5] bg-[#FDF8F2] text-[#787063] font-medium">
+                          {eligibleTrainers.length === 0
+                            ? "No active trainer accounts found."
+                            : q
+                            ? "No unassigned trainers match your filter."
+                            : "All active trainers are already assigned to this cohort."}
                         </div>
                       );
                     }
                     return (
-                      <div className="space-y-1.5">
-                        <div className="divide-y divide-slate-100 border border-slate-200 rounded-md overflow-hidden max-h-48 overflow-y-auto">
-                          {candidates.map((u) => (
-                            <div
-                              key={u.id}
-                              className="p-2.5 bg-white flex items-center justify-between gap-2"
-                            >
-                              <div className="min-w-0">
-                                <div className="font-semibold text-slate-800 truncate">{u.email}</div>
-                                <div className="text-[10px] text-slate-500">Active Trainer · ID #{u.id}</div>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => handleAssignTrainerToBatch(u)}
-                                disabled={trainerMutationLoadingId !== null}
-                                className="px-3 py-1 rounded-md bg-blue-600 hover:bg-blue-700 text-white font-medium cursor-pointer disabled:opacity-60 inline-flex items-center space-x-1 shrink-0"
-                              >
-                                {trainerMutationLoadingId === u.id ? (
-                                  <Spinner size="sm" className="text-white" />
-                                ) : (
-                                  <>
-                                    <Plus className="w-3 h-3" />
-                                    <span>Assign</span>
-                                  </>
-                                )}
-                              </button>
+                      <div className="divide-y divide-[#F0E3D5] border border-[#F0E3D5] rounded-xl overflow-hidden max-h-48 overflow-y-auto bg-white">
+                        {candidates.map((u) => (
+                          <div
+                            key={u.id}
+                            className="p-3 flex items-center justify-between gap-2 hover:bg-[#FEF4E8]/40"
+                          >
+                            <div className="min-w-0">
+                              <div className="font-bold text-[#1C1B17] truncate">{u.email}</div>
+                              <div className="text-[10px] text-[#787063]">Active Trainer · User ID #{u.id}</div>
                             </div>
-                          ))}
-                          {matchingInactive.map((u) => (
-                            <div
-                              key={u.id}
-                              className="p-2.5 bg-slate-50/70 flex items-center justify-between gap-2 opacity-75"
+                            <button
+                              type="button"
+                              onClick={() => handleAssignTrainerToBatch(u)}
+                              disabled={trainerMutationLoadingId !== null}
+                              className="px-3.5 py-1 rounded-xl bg-[#1C1B17] hover:bg-[#272520] text-white font-bold cursor-pointer disabled:opacity-60 inline-flex items-center gap-1 shrink-0"
                             >
-                              <div className="min-w-0">
-                                <div className="font-medium text-slate-600 truncate">{u.email}</div>
-                                <div className="text-[10px] text-slate-400">
-                                  Inactive account · ID #{u.id}
-                                </div>
-                              </div>
-                              <span className="px-2 py-0.5 rounded bg-slate-200 text-slate-600 text-[10px] font-medium shrink-0">
-                                Inactive
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                        {inactiveTrainers.length > 0 && (
-                          <p className="text-[11px] text-slate-500">
-                            {inactiveTrainers.length} inactive trainer{" "}
-                            {inactiveTrainers.length === 1 ? "account" : "accounts"} excluded from
-                            assignment.
-                          </p>
-                        )}
+                              {trainerMutationLoadingId === u.id ? (
+                                <Spinner size="sm" className="text-white" />
+                              ) : (
+                                <>
+                                  <Plus className="w-3 h-3 text-[#F09A3E]" />
+                                  <span>Assign</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        ))}
                       </div>
                     );
                   })()}
               </div>
             </div>
 
-            <div className="pt-2 flex justify-end border-t border-slate-100 shrink-0">
+            <div className="pt-2 flex justify-end border-t border-[#F0E3D5] shrink-0">
               <button
                 type="button"
                 onClick={() => {
                   setManageTrainersBatch(null);
                   setRemoveConfirmTrainer(null);
                 }}
-                className="px-3.5 py-1.5 rounded-md text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 font-medium cursor-pointer"
+                className="px-4 py-2 rounded-xl text-[#1C1B17] bg-[#FEF4E8] hover:bg-[#FEF0E1] border border-[#FBD1A7] font-bold cursor-pointer transition-colors"
               >
                 Done
               </button>

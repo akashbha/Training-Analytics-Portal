@@ -85,6 +85,17 @@ export function LiveProvider({ children }) {
       );
     } else if (type === "session_deleted") {
       addToast("Session removed", "Metrics recalculated");
+    } else if (type === "assessment_allocated") {
+      addToast(
+        user?.role === "trainee"
+          ? "New assessment allocated"
+          : `Allocated assessment to ${count || 1} trainee(s)`,
+        "Check Allocated Assessments"
+      );
+    } else if (type === "assessment_submitted") {
+      addToast("Assessment submitted", "Ready for trainer evaluation");
+    } else if (type === "assessment_evaluated") {
+      addToast("Assessment graded", "Official score logged to ledger");
     }
   }, [lastEvent, user?.role, addToast]);
 
@@ -104,7 +115,7 @@ export function LiveProvider({ children }) {
         {toasts.map((toast) => (
           <div
             key={toast.id}
-            className="pointer-events-auto bg-slate-900/95 backdrop-blur-md text-white px-4 py-3 rounded-2xl shadow-xl border border-slate-700 flex items-center space-x-3 text-xs animate-in fade-in slide-in-from-right-5 duration-300 max-w-sm"
+            className="pointer-events-auto bg-[#1C1B17]/95 backdrop-blur-md text-white px-4 py-3 rounded-2xl shadow-xl border border-[#4A453E] flex items-center space-x-3 text-xs animate-in fade-in slide-in-from-right-5 duration-300 max-w-sm"
           >
             <div className="w-7 h-7 rounded-full bg-brand flex items-center justify-center shrink-0">
               <Bell className="w-3.5 h-3.5 text-white" />
@@ -112,12 +123,12 @@ export function LiveProvider({ children }) {
             <div className="min-w-0 flex-1">
               <p className="font-bold text-white tracking-tight">{toast.message}</p>
               {toast.details && (
-                <p className="text-[10px] text-slate-300 mt-0.5">{toast.details}</p>
+                <p className="text-[10px] text-[#D4C9BC] mt-0.5">{toast.details}</p>
               )}
             </div>
             <button
               onClick={() => removeToast(toast.id)}
-              className="text-slate-400 hover:text-white p-1 cursor-pointer shrink-0"
+              className="text-[#A2998A] hover:text-white p-1 cursor-pointer shrink-0"
               aria-label="Dismiss toast"
             >
               <X className="w-3.5 h-3.5" />

@@ -1,0 +1,44 @@
+version: '3.8'
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: training-portal-backend
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - ENVIRONMENT=development
+      - DATABASE_URL=sqlite:///./training_portal.db
+      - SECRET_KEY=viva-mentor-super-secret-jwt-key-2026-secure
+      - ALLOWED_ORIGINS=http://localhost:3000,http://localhost:80,http://127.0.0.1:3000
+      - ML_SERVICE_URL=http://ml_service:8001
+    volumes:
+      - ./backend/training_portal.db:/app/training_portal.db
+    depends_on:
+      - ml_service
+
+  ml_service:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: training-portal-ml
+    restart: unless-stopped
+    command: ["uvicorn", "ml_service.main:app", "--host", "0.0.0.0", "--port", "8001"]
+    ports:
+      - "8001:8001"
+    environment:
+      - ML_MODEL_PATH=app/ml/risk_model.joblib
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: training-portal-frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend

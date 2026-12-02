@@ -36,7 +36,7 @@ def test_alembic_single_head():
     assert res.returncode == 0, f"alembic heads failed: {res.stderr}"
     lines = [line.strip() for line in res.stdout.strip().splitlines() if line.strip()]
     assert len(lines) == 1, f"Expected exactly 1 migration head, got: {lines}"
-    assert "008_learning_path_foundation" in lines[0]
+    assert "010_allocation_quiz_questions" in lines[0]
 
 
 def test_postgresql_offline_ddl_generation():
@@ -75,7 +75,7 @@ def test_fresh_database_migration_to_head():
         # Verify alembic_version record
         cursor.execute("SELECT version_num FROM alembic_version")
         version = cursor.fetchone()[0]
-        assert version == "008_learning_path_foundation"
+        assert version == "010_allocation_quiz_questions"
         conn.close()
     finally:
         if os.path.exists(db_path):
@@ -99,7 +99,9 @@ def test_stepwise_upgrade_and_downgrade():
             "005_remediation_notes_and_goals",
             "006_cohort_auth_and_messaging",
             "007_assessment_practice_sessions",
-            "008_learning_path_foundation"
+            "008_learning_path_foundation",
+            "009_assessment_allocations",
+            "010_allocation_quiz_questions"
         ]
 
         for rev in revisions:
@@ -107,7 +109,7 @@ def test_stepwise_upgrade_and_downgrade():
             assert res.returncode == 0, f"Failed upgrading to {rev}: {res.stderr}"
 
         # 2. Downgrade from head down to 003_add_admin_and_audit
-        for rev in reversed(revisions[2:7]):
+        for rev in reversed(revisions[2:9]):
             res = run_alembic_command("-x", f"url={url}", "downgrade", rev)
             assert res.returncode == 0, f"Failed downgrading to {rev}: {res.stderr}"
 
@@ -161,7 +163,7 @@ def test_upgrade_from_representative_legacy_data():
         assert sess_row[1] in (0, False)  # is_practice defaulted cleanly without error
 
         cur.execute("SELECT version_num FROM alembic_version")
-        assert cur.fetchone()[0] == "008_learning_path_foundation"
+        assert cur.fetchone()[0] == "010_allocation_quiz_questions"
         conn.close()
     finally:
         if os.path.exists(db_path):

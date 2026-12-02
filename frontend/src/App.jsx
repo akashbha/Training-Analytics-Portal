@@ -44,14 +44,14 @@ function ProtectedRoute({ children }) {
           <div className="text-xs font-extrabold uppercase tracking-wider text-amber-700">
             Session Verification Unavailable
           </div>
-          <h1 className="text-lg font-black text-slate-900">
+          <h1 className="text-lg font-black text-[#1C1B17]">
             Unable to Verify Session
           </h1>
-          <p className="text-xs text-slate-600 leading-relaxed">
+          <p className="text-xs text-[#787063] leading-relaxed">
             {sessionError.message}
           </p>
           {cachedDisplayUser?.email && (
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[11px] text-[#A2998A]">
               Cached local profile ({cachedDisplayUser.email}) cannot authorize access offline.
             </p>
           )}
@@ -59,14 +59,14 @@ function ProtectedRoute({ children }) {
             <button
               type="button"
               onClick={retrySession}
-              className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 cursor-pointer"
+              className="px-4 py-2 rounded-xl bg-[#1C1B17] text-white text-xs font-bold hover:bg-[#2E2B25] cursor-pointer"
             >
               Retry Connection
             </button>
             <button
               type="button"
               onClick={logout}
-              className="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-50 cursor-pointer"
+              className="px-4 py-2 rounded-xl border border-[#F0E3D5] text-[#1C1B17] text-xs font-bold hover:bg-[#FEF4E8] cursor-pointer"
             >
               Return to Login
             </button>
@@ -166,7 +166,7 @@ function RootRoute() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+      <div className="min-h-screen bg-[#FDF8F2] flex items-center justify-center">
         <Spinner size="lg" />
       </div>
     );
@@ -185,8 +185,8 @@ export function App() {
       <LiveProvider>
         <BrowserRouter>
           <Routes>
-            {/* Public Landing & Login Routes: Root is the Home Screen */}
-            <Route path="/" element={<LandingPage />} />
+            {/* Public Landing & Login Routes: Root adapts dynamically based on authentication */}
+            <Route path="/" element={<RootRoute />} />
             <Route path="/landing" element={<LandingPage />} />
             <Route path="/login" element={<LoginPage />} />
 

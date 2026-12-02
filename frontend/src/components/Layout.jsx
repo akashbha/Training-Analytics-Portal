@@ -19,7 +19,6 @@ import {
   Shield,
   PanelLeftClose,
   PanelLeftOpen,
-  Search,
   Bell,
   KeyRound,
   LogOut,
@@ -58,9 +57,9 @@ function LiveBadge() {
   return (
     <div
       title="WebSocket offline (Polling fallback active every 15s)"
-      className="flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-500"
+      className="flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-[#FEF4E8] border border-[#F0E3D5] text-[11px] font-bold text-[#787063]"
     >
-      <span className="w-2 h-2 rounded-full bg-slate-400"></span>
+      <span className="w-2 h-2 rounded-full bg-[#A2998A]"></span>
       <span>Offline</span>
     </div>
   );
@@ -76,6 +75,8 @@ export function Layout({ children }) {
   });
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [hasUnread, setHasUnread] = useState(true);
 
   // Password Modal
   const [pwdModalOpen, setPwdModalOpen] = useState(false);
@@ -89,9 +90,11 @@ export function Layout({ children }) {
     localStorage.setItem("portal_sidebar_open", sidebarOpen.toString());
   }, [sidebarOpen]);
 
-  // Close mobile drawer on route transition
+  // Close mobile drawer and dropdowns on route transition
   useEffect(() => {
     setMobileOpen(false);
+    setProfileOpen(false);
+    setNotificationsOpen(false);
   }, [location.pathname]);
 
   const initials = user?.email ? user.email.slice(0, 2).toUpperCase() : "TR";
@@ -196,7 +199,9 @@ export function Layout({ children }) {
         {/* Navigation Items */}
         <nav className="sidebar-nav flex flex-col gap-1.5 px-3 mt-4" aria-label="Primary navigation">
           {navItems.map(({ label, to, icon: Icon }) => {
-            const isActive = location.pathname === to || (to !== "/" && location.pathname.startsWith(to));
+            const isActive =
+              location.pathname === to ||
+              (to !== "/" && to !== "/admin" && location.pathname.startsWith(to));
             return (
               <Link
                 key={label}
@@ -256,23 +261,9 @@ export function Layout({ children }) {
             </button>
             <div className="flex items-center gap-1.5 font-black text-sm text-[#1C1B17]">
               <GraduationCap size={18} className="text-[#F09A3E]" />
-              <span>Trainer</span>
+              <span>{isAdmin ? "Admin Portal" : isTrainer ? "Trainer Console" : "Trainee Portal"}</span>
             </div>
           </div>
-
-          {/* Search Box */}
-          <label className="search-box hidden sm:flex items-center gap-2.5 w-full max-w-sm h-10 px-3.5 bg-[#FDF8F2] border border-[#F0E3D5] rounded-xl text-[#787063] focus-within:border-[#F09A3E]/60 focus-within:ring-2 focus-within:ring-[#F09A3E]/20 transition-all cursor-text">
-            <Search size={16} className="text-[#A2998A] shrink-0" />
-            <input
-              type="text"
-              placeholder="Search subjects, cohorts, or trainees..."
-              className="w-full bg-transparent border-0 outline-none text-xs text-[#1C1B17] placeholder:text-[#A2998A]"
-              aria-label="Search portal"
-            />
-            <kbd className="px-2 py-0.5 rounded bg-white border border-[#F0E3D5] text-[10px] font-mono text-[#787063] shrink-0 shadow-2xs">
-              Ctrl K
-            </kbd>
-          </label>
 
           {/* Right Actions */}
           <div className="topbar-actions flex items-center gap-3 ml-auto">
@@ -280,14 +271,111 @@ export function Layout({ children }) {
             <LiveBadge />
 
             {/* Notification Bell */}
-            <button
-              type="button"
-              className="w-9 h-9 rounded-xl border border-[#F0E3D5] bg-[#FDF8F2] hover:bg-[#FEF4E8] flex items-center justify-center text-[#787063] hover:text-[#1C1B17] transition-colors relative cursor-pointer"
-              aria-label="Notifications"
-            >
-              <Bell size={17} />
-              <span className="w-2 h-2 rounded-full bg-[#F09A3E] absolute top-2 right-2 border-2 border-white" />
-            </button>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setNotificationsOpen((v) => !v);
+                  setProfileOpen(false);
+                }}
+                className="w-9 h-9 rounded-xl border border-[#F0E3D5] bg-[#FDF8F2] hover:bg-[#FEF4E8] flex items-center justify-center text-[#787063] hover:text-[#1C1B17] transition-colors relative cursor-pointer"
+                aria-label="Notifications"
+                aria-expanded={notificationsOpen}
+              >
+                <Bell size={17} />
+                {hasUnread && (
+                  <span className="w-2 h-2 rounded-full bg-[#F09A3E] absolute top-2 right-2 border-2 border-white" />
+                )}
+              </button>
+
+              {notificationsOpen && (
+                <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl shadow-xl border border-[#F0E3D5] p-4 z-50 animate-in fade-in duration-100">
+                  <div className="flex items-center justify-between pb-3 border-b border-[#F0E3D5]">
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-xs text-[#1C1B17]">Notifications</span>
+                      {hasUnread && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-[#FEF4E8] text-[#B45309] font-mono font-bold text-[10px] border border-[#FBD1A7]">
+                          3 New
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {hasUnread && (
+                        <button
+                          type="button"
+                          onClick={() => setHasUnread(false)}
+                          className="text-[11px] font-semibold text-[#B45309] hover:text-[#92400E] cursor-pointer"
+                        >
+                          Mark all as read
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setNotificationsOpen(false)}
+                        className="p-1 rounded-md text-[#A2998A] hover:text-[#1C1B17] hover:bg-[#FEF4E8] cursor-pointer"
+                        aria-label="Close notifications"
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="divide-y divide-[#F0E3D5]/60 max-h-80 overflow-y-auto">
+                    {(isAdmin
+                      ? [
+                          {
+                            title: "Audit Log Mutation Recorded",
+                            desc: "Trainee profile #1 updated with GitHub repository credentials.",
+                            time: "2m ago",
+                            dotClass: "bg-emerald-500",
+                          },
+                          {
+                            title: "ML Microservice Healthy",
+                            desc: "Port 8001 inference probe responded with 14ms latency.",
+                            time: "15m ago",
+                            dotClass: "bg-[#F09A3E]",
+                          },
+                          {
+                            title: "Cohort Benchmark Milestone",
+                            desc: "Batch 1 reached 82.4% pass rate across Kubernetes modules.",
+                            time: "1h ago",
+                            dotClass: "bg-[#F09A3E]",
+                          },
+                        ]
+                      : [
+                          {
+                            title: "Attention Queue Alert",
+                            desc: "2 trainees scored below 60% threshold in recent Docker drill.",
+                            time: "Just now",
+                            dotClass: "bg-rose-500",
+                          },
+                          {
+                            title: "Practice Submission Logged",
+                            desc: "New drill attempt completed on Container Lifecycle.",
+                            time: "10m ago",
+                            dotClass: "bg-emerald-500",
+                          },
+                          {
+                            title: "Remediation Resolved",
+                            desc: "Trainee completed assigned revision drill with 88% mastery.",
+                            time: "45m ago",
+                            dotClass: "bg-[#F09A3E]",
+                          },
+                        ]
+                    ).map((item, idx) => (
+                      <div key={idx} className="py-2.5 first:pt-2.5 last:pb-1 flex items-start gap-2.5">
+                        <span className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${item.dotClass}`} />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-xs font-bold text-[#1C1B17] leading-tight">{item.title}</p>
+                          <p className="text-[11px] text-[#787063] mt-0.5 leading-snug">{item.desc}</p>
+                          <span className="text-[10px] font-medium text-[#A2998A] mt-1 block">{item.time}</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
 
             {/* Profile Dropdown */}
             <div className="relative">
@@ -301,11 +389,19 @@ export function Layout({ children }) {
                   {initials}
                 </div>
                 <div className="text-left hidden md:flex flex-col">
-                  <strong className="text-xs font-bold text-[#1C1B17] leading-tight truncate max-w-[130px]">
-                    {user?.email?.split("@")[0] || "Trainer"}
+                  <strong className="text-xs font-bold text-[#1C1B17] leading-tight truncate max-w-[140px]">
+                    {user?.role === "admin"
+                      ? "Administrator"
+                      : user?.email
+                      ? user.email.split("@")[0]
+                      : "User"}
                   </strong>
                   <small className="text-[10px] font-bold uppercase tracking-wider text-[#B45309]">
-                    {user?.role === "admin" ? "Admin" : "Trainer"}
+                    {user?.role === "admin"
+                      ? "System Admin"
+                      : user?.role === "trainee"
+                      ? "Trainee"
+                      : "Trainer"}
                   </small>
                 </div>
               </button>

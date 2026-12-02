@@ -307,12 +307,12 @@ export function AddSession() {
       {/* Toast Notification */}
       {toastMessage && (
         <div className="fixed top-6 right-6 z-50 animate-in fade-in slide-in-from-top-4 duration-200">
-          <div className="px-5 py-3 rounded-2xl bg-slate-900 text-white shadow-xl flex items-center space-x-3 text-xs font-bold border border-emerald-500/30">
+          <div className="px-5 py-3 rounded-2xl bg-[#1C1B17] text-white shadow-xl flex items-center space-x-3 text-xs font-bold border border-emerald-500/30">
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
             <span>{toastMessage}</span>
             <button
               onClick={() => setToastMessage("")}
-              className="text-slate-400 hover:text-white ml-2 cursor-pointer"
+              className="text-[#A2998A] hover:text-white ml-2 cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -322,13 +322,13 @@ export function AddSession() {
 
       {/* Header */}
       <div>
-        <span className="text-xs uppercase font-extrabold tracking-wider text-brand">
+        <span className="text-xs uppercase font-extrabold tracking-wider text-[#B45309]">
           Assessment Intake
         </span>
-        <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight mt-1">
+        <h1 className="text-2xl sm:text-3xl font-black text-[#1C1B17] tracking-tight mt-1">
           Record Training Sessions
         </h1>
-        <p className="text-xs text-slate-500 mt-0.5">
+        <p className="text-xs text-[#787063] mt-0.5">
           Submit individual trainee evaluation results or perform bulk ingestion via CSV
         </p>
       </div>
@@ -336,14 +336,14 @@ export function AddSession() {
       {loadingData ? (
         <div className="py-20 flex flex-col items-center justify-center space-y-2">
           <Spinner size="lg" />
-          <span className="text-xs font-semibold text-slate-500">
+          <span className="text-xs font-semibold text-[#787063]">
             Loading assessment forms and module criteria...
           </span>
         </div>
       ) : loadError ? (
         <Card variant="white" className="p-8 text-center border-rose-200">
           <AlertTriangle className="w-10 h-10 text-rose-500 mx-auto mb-2" />
-          <h3 className="text-sm font-bold text-slate-900">Failed to load dependencies</h3>
+          <h3 className="text-sm font-bold text-[#1C1B17]">Failed to load dependencies</h3>
           <p className="text-xs text-rose-600 mt-1">{loadError}</p>
         </Card>
       ) : (
@@ -351,15 +351,15 @@ export function AddSession() {
           {/* LEFT: White Form Card (7 Cols) */}
           <div className="lg:col-span-7">
             <Card variant="white" className="p-7 shadow-xs">
-              <div className="flex items-center space-x-2.5 pb-4 border-b border-slate-100 mb-6">
-                <div className="p-2 rounded-2xl bg-brand-light text-brand">
+              <div className="flex items-center space-x-2.5 pb-4 border-b border-[#F0E3D5]/60 mb-6">
+                <div className="p-2 rounded-2xl bg-[#F09A3E]-light text-[#B45309]">
                   <FileText className="w-4 h-4" />
                 </div>
                 <div>
-                  <h2 className="text-base font-extrabold text-slate-900">
+                  <h2 className="text-base font-extrabold text-[#1C1B17]">
                     Single Session Entry
                   </h2>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-[#787063]">
                     Input evaluation score, error count, and duration in minutes
                   </p>
                 </div>
@@ -375,14 +375,14 @@ export function AddSession() {
               <form onSubmit={handleSingleSubmit} className="space-y-4">
                 {/* Trainee Select */}
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5 flex items-center space-x-1.5">
-                    <User className="w-3.5 h-3.5 text-brand" />
+                  <label className="block text-xs font-bold text-[#1C1B17] uppercase tracking-wider mb-1.5 flex items-center space-x-1.5">
+                    <User className="w-3.5 h-3.5 text-[#B45309]" />
                     <span>Select Trainee</span>
                   </label>
                   <select
                     value={formData.trainee_id}
                     onChange={(e) => handleInputChange("trainee_id", e.target.value)}
-                    className="w-full px-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand focus:bg-white cursor-pointer"
+                    className="w-full px-4 py-2.5 rounded-2xl bg-[#FDF8F2] border border-[#F0E3D5] text-xs font-bold text-[#1C1B17] focus:outline-none focus:ring-2 focus:ring-[#F09A3E]/30 focus:bg-white cursor-pointer"
                   >
                     {trainees.map((t) => (
                       <option key={t.id} value={t.id}>
@@ -399,14 +399,14 @@ export function AddSession() {
 
                 {/* Module Select */}
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5 flex items-center space-x-1.5">
-                    <BookOpen className="w-3.5 h-3.5 text-brand" />
+                  <label className="block text-xs font-bold text-[#1C1B17] uppercase tracking-wider mb-1.5 flex items-center space-x-1.5">
+                    <BookOpen className="w-3.5 h-3.5 text-[#B45309]" />
                     <span>Curriculum Module</span>
                   </label>
                   <select
                     value={formData.module_id}
                     onChange={(e) => handleInputChange("module_id", e.target.value)}
-                    className="w-full px-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand focus:bg-white cursor-pointer"
+                    className="w-full px-4 py-2.5 rounded-2xl bg-[#FDF8F2] border border-[#F0E3D5] text-xs font-bold text-[#1C1B17] focus:outline-none focus:ring-2 focus:ring-[#F09A3E]/30 focus:bg-white cursor-pointer"
                   >
                     {modules.map((m) => (
                       <option key={m.id} value={m.id}>
@@ -426,12 +426,12 @@ export function AddSession() {
                   {/* Score with Max Ceiling Badge */}
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
-                      <label className="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center space-x-1">
-                        <Target className="w-3.5 h-3.5 text-brand" />
+                      <label className="text-xs font-bold text-[#1C1B17] uppercase tracking-wider flex items-center space-x-1">
+                        <Target className="w-3.5 h-3.5 text-[#B45309]" />
                         <span>Score</span>
                       </label>
                       {selectedModule && (
-                        <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-brand-light text-brand">
+                        <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-[#F09A3E]-light text-[#B45309]">
                           Max: {selectedModule.max_score}
                         </span>
                       )}
@@ -445,10 +445,10 @@ export function AddSession() {
                       placeholder="e.g. 85.5"
                       value={formData.score}
                       onChange={(e) => handleInputChange("score", e.target.value)}
-                      className={`w-full px-4 py-2.5 rounded-2xl bg-slate-50 border text-sm focus:outline-none focus:ring-2 focus:bg-white font-bold ${
+                      className={`w-full px-4 py-2.5 rounded-2xl bg-[#FDF8F2] border text-sm focus:outline-none focus:ring-2 focus:bg-white font-bold ${
                         fieldErrors.score
                           ? "border-rose-400 focus:ring-rose-500 bg-rose-50/50"
-                          : "border-slate-200 focus:ring-brand"
+                          : "border-[#F0E3D5] focus:ring-[#F09A3E]/30"
                       }`}
                     />
                     {fieldErrors.score && (
@@ -460,7 +460,7 @@ export function AddSession() {
 
                   {/* Errors */}
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5 flex items-center space-x-1">
+                    <label className="block text-xs font-bold text-[#1C1B17] uppercase tracking-wider mb-1.5 flex items-center space-x-1">
                       <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
                       <span>Errors Count</span>
                     </label>
@@ -471,7 +471,7 @@ export function AddSession() {
                       placeholder="0"
                       value={formData.errors}
                       onChange={(e) => handleInputChange("errors", e.target.value)}
-                      className="w-full px-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:bg-white font-bold"
+                      className="w-full px-4 py-2.5 rounded-2xl bg-[#FDF8F2] border border-[#F0E3D5] text-sm focus:outline-none focus:ring-2 focus:ring-[#F09A3E]/30 focus:bg-white font-bold"
                     />
                     {fieldErrors.errors && (
                       <p className="mt-1 text-xs text-rose-600 font-bold">
@@ -485,8 +485,8 @@ export function AddSession() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {/* Time Duration in Minutes */}
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5 flex items-center space-x-1">
-                      <Clock className="w-3.5 h-3.5 text-brand" />
+                    <label className="block text-xs font-bold text-[#1C1B17] uppercase tracking-wider mb-1.5 flex items-center space-x-1">
+                      <Clock className="w-3.5 h-3.5 text-[#B45309]" />
                       <span>Time (Minutes)</span>
                     </label>
                     <input
@@ -497,9 +497,9 @@ export function AddSession() {
                       placeholder="e.g. 25"
                       value={formData.time_minutes}
                       onChange={(e) => handleInputChange("time_minutes", e.target.value)}
-                      className="w-full px-4 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:bg-white font-bold"
+                      className="w-full px-4 py-2.5 rounded-2xl bg-[#FDF8F2] border border-[#F0E3D5] text-sm focus:outline-none focus:ring-2 focus:ring-[#F09A3E]/30 focus:bg-white font-bold"
                     />
-                    <span className="text-[10px] text-slate-400 mt-1 block">
+                    <span className="text-[10px] text-[#A2998A] mt-1 block">
                       Auto-converts to seconds on submission
                     </span>
                     {fieldErrors.time_minutes && (
@@ -511,8 +511,8 @@ export function AddSession() {
 
                   {/* Session Date */}
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5 flex items-center space-x-1">
-                      <Calendar className="w-3.5 h-3.5 text-brand" />
+                    <label className="block text-xs font-bold text-[#1C1B17] uppercase tracking-wider mb-1.5 flex items-center space-x-1">
+                      <Calendar className="w-3.5 h-3.5 text-[#B45309]" />
                       <span>Session Date</span>
                     </label>
                     <input
@@ -520,17 +520,17 @@ export function AddSession() {
                       required
                       value={formData.date}
                       onChange={(e) => handleInputChange("date", e.target.value)}
-                      className="w-full px-3 py-2.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand focus:bg-white"
+                      className="w-full px-3 py-2.5 rounded-2xl bg-[#FDF8F2] border border-[#F0E3D5] text-xs font-bold text-[#1C1B17] focus:outline-none focus:ring-2 focus:ring-[#F09A3E]/30 focus:bg-white"
                     />
                   </div>
                 </div>
 
                 {/* Form Action */}
-                <div className="pt-4 border-t border-slate-100 flex items-center justify-end">
+                <div className="pt-4 border-t border-[#F0E3D5]/60 flex items-center justify-end">
                   <button
                     type="submit"
                     disabled={singleSubmitting}
-                    className="px-6 py-2.5 rounded-full bg-brand hover:bg-brand-dark text-white font-bold text-xs shadow-sm hover:shadow transition-all flex items-center space-x-2 cursor-pointer disabled:opacity-50"
+                    className="px-6 py-2.5 rounded-full bg-[#F09A3E] hover:bg-[#D97718] text-white font-bold text-xs shadow-sm hover:shadow transition-all flex items-center space-x-2 cursor-pointer disabled:opacity-50"
                   >
                     {singleSubmitting && <Spinner size="sm" className="text-white" />}
                     <span>Record Session</span>
@@ -542,26 +542,26 @@ export function AddSession() {
 
           {/* RIGHT: White Card for CSV Ingestion (5 Cols) */}
           <div className="lg:col-span-5 space-y-4">
-            <Card variant="white" className="border border-slate-200/80 shadow-sm p-7">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-5">
+            <Card variant="white" className="border border-[#F0E3D5] shadow-sm p-7">
+              <div className="flex items-center justify-between pb-3 border-b border-[#F0E3D5]/60 mb-5">
                 <div className="flex items-center space-x-2">
-                  <FileSpreadsheet className="w-5 h-5 text-brand" />
-                  <h2 className="text-base font-extrabold text-slate-900">Bulk CSV Ingestion</h2>
+                  <FileSpreadsheet className="w-5 h-5 text-[#B45309]" />
+                  <h2 className="text-base font-extrabold text-[#1C1B17]">Bulk CSV Ingestion</h2>
                 </div>
                 {/* Download Template Link */}
                 <button
                   type="button"
                   onClick={handleDownloadTemplate}
-                  className="inline-flex items-center space-x-1 text-[11px] font-bold text-brand hover:text-brand-dark underline cursor-pointer"
+                  className="inline-flex items-center space-x-1 text-[11px] font-bold text-[#B45309] hover:text-[#92400E] underline cursor-pointer"
                 >
                   <Download className="w-3 h-3" />
                   <span>Download template</span>
                 </button>
               </div>
 
-              <p className="text-xs text-slate-500 mb-5 leading-relaxed">
+              <p className="text-xs text-[#787063] mb-5 leading-relaxed">
                 Upload comma-separated evaluation files. Headers required:{" "}
-                <code className="text-slate-800 bg-slate-100 px-1 py-0.5 rounded text-[10px] font-mono">
+                <code className="text-[#1C1B17] bg-[#FEF4E8] px-1 py-0.5 rounded text-[10px] font-mono">
                   trainee_email,module_name,score,errors,time_seconds
                 </code>
               </p>
@@ -574,8 +574,8 @@ export function AddSession() {
                 onClick={() => fileInputRef.current?.click()}
                 className={`border-2 border-dashed rounded-2xl p-6 text-center cursor-pointer transition-all ${
                   isDragging
-                    ? "border-brand bg-blue-50/50 scale-[1.01]"
-                    : "border-slate-300 hover:border-brand bg-slate-50 hover:bg-slate-100/70"
+                    ? "border-brand bg-[#FEF4E8]/50 scale-[1.01]"
+                    : "border-[#F0E3D5] hover:border-[#F09A3E] bg-[#FDF8F2] hover:bg-[#FEF4E8]"
                 }`}
               >
                 <input
@@ -585,18 +585,18 @@ export function AddSession() {
                   accept=".csv"
                   className="hidden"
                 />
-                <UploadCloud className="w-9 h-9 text-brand mx-auto mb-2" />
-                <p className="text-xs font-bold text-slate-800">
+                <UploadCloud className="w-9 h-9 text-[#B45309] mx-auto mb-2" />
+                <p className="text-xs font-bold text-[#1C1B17]">
                   {csvFile ? csvFile.name : "Drag & drop CSV file here, or click to browse"}
                 </p>
-                <p className="text-[10px] text-slate-400 mt-1">
+                <p className="text-[10px] text-[#A2998A] mt-1">
                   Supports .csv files up to 1 MB (max 2,000 rows)
                 </p>
               </div>
 
               {/* Validation Spinner */}
               {csvValidating && (
-                <div className="mt-4 p-4 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center space-x-2 text-xs font-semibold text-slate-600">
+                <div className="mt-4 p-4 rounded-xl bg-[#FDF8F2] border border-[#F0E3D5] flex items-center justify-center space-x-2 text-xs font-semibold text-[#787063]">
                   <Spinner size="sm" />
                   <span>Validating CSV rows & checking business rules (dry run)...</span>
                 </div>
@@ -612,14 +612,14 @@ export function AddSession() {
 
               {/* Dry-Run Validation Preview & Commit */}
               {importPreview && !csvValidating && (
-                <div className="mt-5 pt-4 border-t border-slate-100 space-y-3">
+                <div className="mt-5 pt-4 border-t border-[#F0E3D5]/60 space-y-3">
                   {/* Summary Badges */}
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                    <span className="text-xs font-bold text-[#1C1B17] uppercase tracking-wider">
                       Dry-Run Preview
                     </span>
                     <div className="flex items-center space-x-1.5 text-xs font-extrabold">
-                      <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200">
+                      <span className="px-2 py-0.5 rounded-full bg-[#FEF4E8] text-[#1C1B17] border border-[#F0E3D5]">
                         {importPreview.total_rows} Total
                       </span>
                       <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
@@ -634,10 +634,10 @@ export function AddSession() {
                   </div>
 
                   {/* Preview Table */}
-                  <div className="rounded-xl border border-slate-200 overflow-hidden bg-white shadow-xs">
+                  <div className="rounded-xl border border-[#F0E3D5] overflow-hidden bg-white shadow-xs">
                     <div className="max-h-60 overflow-y-auto overflow-x-auto">
                       <table className="w-full text-left text-[11px] border-collapse">
-                        <thead className="bg-slate-100/90 sticky top-0 border-b border-slate-200 text-slate-600 font-bold uppercase text-[10px]">
+                        <thead className="bg-[#FEF4E8] sticky top-0 border-b border-[#F0E3D5] text-[#787063] font-bold uppercase text-[10px]">
                           <tr>
                             <th className="py-2 px-2.5">Row</th>
                             <th className="py-2 px-2.5">Trainee</th>
@@ -648,17 +648,17 @@ export function AddSession() {
                             <th className="py-2 px-2.5">Status</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-100">
+                        <tbody className="divide-y divide-[#F0E3D5]">
                           {importPreview.rows?.map((r) => (
                             <tr
                               key={r.row}
                               className={
                                 r.valid
-                                  ? "hover:bg-slate-50/70"
+                                  ? "hover:bg-[#FDF8F2]"
                                   : "bg-rose-50/80 text-rose-900 border-l-2 border-rose-500"
                               }
                             >
-                              <td className="py-2 px-2.5 font-mono font-bold text-slate-700">#{r.row}</td>
+                              <td className="py-2 px-2.5 font-mono font-bold text-[#1C1B17]">#{r.row}</td>
                               <td className="py-2 px-2.5 font-medium truncate max-w-[120px]" title={r.trainee_email}>
                                 {r.trainee_email}
                               </td>
@@ -693,7 +693,7 @@ export function AddSession() {
                     <button
                       type="button"
                       onClick={handleClearCsv}
-                      className="px-3 py-1.5 rounded-full border border-slate-200 text-slate-600 hover:text-slate-900 hover:bg-slate-100 text-xs font-semibold cursor-pointer"
+                      className="px-3 py-1.5 rounded-full border border-[#F0E3D5] text-[#787063] hover:text-[#1C1B17] hover:bg-[#FEF4E8] text-xs font-semibold cursor-pointer"
                     >
                       Clear File
                     </button>
@@ -711,7 +711,7 @@ export function AddSession() {
                         className={`px-5 py-2 rounded-full font-bold text-xs flex items-center space-x-1.5 shadow-xs transition-all ${
                           importPreview.error_count === 0 && importPreview.total_rows > 0
                             ? "bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer hover:shadow"
-                            : "bg-slate-200 text-slate-400 cursor-not-allowed"
+                            : "bg-[#F0E3D5] text-[#A2998A] cursor-not-allowed"
                         }`}
                       >
                         {csvCommitting && <Spinner size="sm" className="text-white" />}

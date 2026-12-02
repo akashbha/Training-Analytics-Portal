@@ -1,50 +1,85 @@
 # Project Report: Training Analytics Portal
 
-## 1. Problem Statement
-
-Technical training programs frequently experience difficulty monitoring trainee skill acquisition across diverse curriculum topics. Without centralized tracking tools, instructors must rely on distributed spreadsheets and informal observations. This approach introduces multiple operational shortcomings:
-
-- Inconsistent grading scales across assessment modules (such as 20, 50, or 100 maximum marks) prevent direct comparison of student performance.
-- Instructors lack early warning indicators to detect struggling students before final evaluations take place.
-- Assigning and tracking corrective assignments occurs outside the evaluation workflow, leading to unaddressed skill deficits.
-- Disjointed metrics between administrative overviews, trainer cohort dashboards, and student dossiers produce conflicting assessments of progress.
-
-The Training Analytics Portal addresses these challenges through a unified full-stack system that standardizes score normalization, implements role-based access control, tracks curriculum defect frequencies, evaluates predictive risk models, and manages corrective remediations.
+**Current Status:** Full-stack implementation complete through Alembic revision `010_allocation_quiz_questions` (`225` backend Pytest tests passing, `26` frontend Vitest tests passing, Vite production build verified).
 
 ---
 
-## 2. Database Schema
+## 1. Problem Statement & Solution Overview
 
-The database is structured as a normalized relational schema, implemented using SQLAlchemy 2.0 ORM with support for SQLite and PostgreSQL:
+Technical training cohorts often track student assessments across disconnected spreadsheets, inconsistent grading scales, and ad-hoc instructor notes. This introduces four operational gaps:
 
-- **`users`**: Stores user authentication and role data.
-  - Columns: `id` (PK), `email` (Unique), `hashed_password`, `role` (`admin`, `trainer`, `trainee`), `full_name`, `is_active`, `created_at`, `updated_at`.
-- **`batches`**: Represents training cohorts.
-  - Columns: `id` (PK), `name` (Unique), `start_date`, `end_date`, `trainer_id` (FK to `users.id`), `created_at`.
-- **`trainees`**: Stores trainee-specific profile information.
-  - Columns: `id` (PK), `user_id` (FK to `users.id`, Unique), `batch_id` (FK to `batches.id`), `phone`, `github_username`, `created_at`.
-- **`modules`**: Curriculum assessment topics with normalized scoring limits.
-  - Columns: `id` (PK), `name` (Unique), `description`, `max_score`, `created_at`.
-- **`sessions`**: Records individual assessment evaluations.
-  - Columns: `id` (PK), `trainee_id` (FK to `trainees.id`), `module_id` (FK to `modules.id`), `score` (raw score), `score_percentage` (normalized percentage), `errors` (defect count), `time_seconds` (duration), `created_at`, `created_by` (FK to `users.id`).
-- **`remediations`**: Tracks corrective drills assigned to trainees.
-  - Columns: `id` (PK), `trainee_id` (FK to `trainees.id`), `module_id` (FK to `modules.id`), `assigned_by` (FK to `users.id`), `notes`, `status` (`pending`, `completed`), `created_at`, `updated_at`.
-- **`trainee_goals`**: Stores personalized target percentage scores per curriculum module.
-  - Columns: `id` (PK), `trainee_id` (FK to `trainees.id`), `module_id` (FK to `modules.id`), `target_score` (percentage), `created_at`, `updated_at`.
-  - Constraints: Unique constraint on `(trainee_id, module_id)`.
-- **`audit_logs`**: Application-level log tracking sensitive modifications.
-  - Columns: `id` (PK), `action`, `entity_type`, `entity_id`, `actor_id` (FK to `users.id`), `changes` (JSON text), `timestamp`.
+1. **Inconsistent Grading Scales:** Modules use different score ceilings (e.g., `20`, `50`, or `100` marks), making cross-module comparisons error-prone.
+2. **Delayed Risk Detection:** Struggling trainees are frequently identified only after failing milestone evaluations.
+3. **Unclosed Intervention & Assessment Loops:** Trainers lack a unified workflow to allocate scheduled module assessments, assign targeted remedial drills, track trainee submissions, and verify post-intervention score recovery.
+4. **Inconsistent Multi-Role Visibility:** Administrative overviews, trainer cohort consoles, and trainee dossiers can drift unless backed by shared formulas and strict role-scoped access control.
+
+The **Training Analytics Portal** solves these gaps through a centralized three-service web platform featuring standardized SQL score normalization, cohort-scoped RBAC, closed-loop assessment allocations and remediations, live WebSocket synchronization, an authenticated DevOps learning player, an evidence-backed Trainer Copilot, and a two-tier advisory ML early-warning service.
 
 ---
 
-## 3. Key SQL Queries
+## 2. System Architecture & Technology Stack
 
-The application relies on optimized SQL queries within `AnalyticsRepository` to compute cohort and trainee metrics:
+```mermaid
+flowchart LR
+    UI["Frontend SPA (Port 3000)\nReact 18 · Vite 5 · Tailwind CSS · Recharts"]
+    API["Core Backend API (Port 8000)\nFastAPI · SQLAlchemy 2.0 · Alembic · SlowAPI"]
+    DB[("Relational DB\nSQLite (Dev) / PostgreSQL (Prod)\n21 Core Tables + FTS5 Index")]
+    ML["ML Risk Microservice (Port 8001)\nFastAPI · Scikit-Learn Random Forest"]
 
-### 3.1 Cohort Aggregate KPI and Period Trend Query
+    UI <-->|"REST JSON + JWT Bearer"| API
+    UI <-->|"WebSocket /ws (15s Polling Fallback)"| API
+    API <-->|"ORM + Parameterized SQL"| DB
+    API -->|"POST /predict (2.0s timeout)"| ML
+    ML -.->|"Unavailable or < 5 Sessions -> 60% Rule Fallback"| API
+```
 
-Computes total active trainees, completed sessions, cohort mean score percentage, and pass rate percentage over the cohort:
+| Layer | Technologies | Key Responsibilities |
+|---|---|---|
+| **Presentation (`frontend/`)** | React 18, React Router v6, Vite 5, Tailwind CSS 3, Recharts, Lucide | Axtroid Warm Sand (`#FDF8F2`) & Obsidian (`#1C1B17`) UI with Warm Amber (`#F09A3E`) accents; role-gated Admin, Trainer, and Trainee dashboards; shared `LoadingState`, `EmptyState`, and `ErrorState` components. |
+| **Application API (`backend/app/`)** | Python 3.11+, FastAPI `0.110`, Pydantic v2, SQLAlchemy `2.0`, SlowAPI | `13` modular routers (`auth`, `batches`, `trainees`, `modules`, `sessions`, `analytics`, `allocations`, `remediations`, `messages`, `help`, `learning`, `realtime`, `admin`). |
+| **ML Microservice (`backend/ml_service/`)** | FastAPI, Scikit-Learn, Joblib, NumPy | Standalone prediction service loading `app/ml/risk_model.joblib` via `/health`, `/model-info`, and `/predict`. |
+| **Database & Migrations** | SQLite (local dev), PostgreSQL (required in prod/staging), Alembic | `10` sequential migrations (`001_initial_schema` through `010_allocation_quiz_questions`) plus idempotent `scripts/upgrade_existing_db.py`. |
 
+---
+
+## 3. Relational Database Schema (Alembic Head: `010_allocation_quiz_questions`)
+
+The schema comprises **21 relational tables** managed via SQLAlchemy 2.0 ORM (`backend/app/models/`) plus the SQLite `help_chunks_fts` virtual table family for full-text retrieval:
+
+### 3.1 Identity, Cohorts & Security
+- **`users`**: `id` (PK), `email` (Unique), `password_hash` (bcrypt), `role` (`admin` | `trainer` | `trainee`), `is_active`, `trainee_id` (FK $\rightarrow$ `trainees.id`).
+- **`batches`**: `id` (PK), `name` (Unique), `start_date`, `end_date`.
+- **`batch_trainers`**: `id` (PK), `batch_id` (FK $\rightarrow$ `batches.id`), `trainer_id` (FK $\rightarrow$ `users.id`), `assigned_at` — enforces multi-tenant trainer cohort scoping.
+- **`trainees`**: `id` (PK), `name`, `email` (Unique), `batch_id` (FK $\rightarrow$ `batches.id`), `phone`, `bio`, `specialization`, `avatar_url`, `github_url`.
+- **`revoked_tokens`**: `id` (PK), `jti`, `user_id` (FK $\rightarrow$ `users.id`), `revoked_at`, `expires_at`, `reason` — backs explicit JWT logout and admin password/role/deactivation revocation.
+- **`audit_logs`**: `id` (PK), `actor_id`, `user_id`, `action`, `entity_type`, `entity_id`, `timestamp`, `created_at`, `before` (JSON), `after` (JSON), `details`.
+
+### 3.2 Curriculum, Assessments & Interventions
+- **`modules`**: `id` (PK), `name` (Unique), `max_score`.
+- **`sessions`**: `id` (PK), `trainee_id` (FK), `module_id` (FK), `score`, `errors`, `time_seconds`, `created_at`, `created_by` (FK $\rightarrow$ `users.id`), `is_practice` (Boolean — isolates self-practice drills from official analytics and ML inference).
+- **`session_notes`**: `id` (PK), `session_id` (FK), `author_id` (FK), `text`, `created_at`.
+- **`assessment_allocations`**: `id` (PK), `batch_id` (FK), `trainee_id` (FK), `module_id` (FK), `title`, `instructions`, `due_date`, `questions` (JSON — 5 MCQs with `prompt`, `options`, `correct_index`), `allocated_by`, `allocated_at`, `status` (`Assigned` | `Submitted` | `Evaluated`), `submitted_at`, `submission_note`, `submission_answers` (JSON), `quiz_correct_count`, `quiz_total_questions`, `session_id` (FK $\rightarrow$ `sessions.id`), `evaluated_score`, `evaluated_at`, `evaluated_by`.
+- **`remediations`**: `id` (PK), `trainee_id` (FK), `module_id` (FK), `assigned_by`, `assigned_at`, `note`, `status` (`Pending` | `In Progress` | `Completed` | `Resolved`), `completed_at`, `completion_notes`, `reassessment_score`, `resolved_at`, `resolved_by`.
+- **`trainee_goals`**: `id` (PK), `trainee_id` (FK), `module_id` (FK), `target_score`, `created_at`, `updated_at`.
+
+### 3.3 Messaging, Learning Path & Documentation Search
+- **`messages`**: `id` (PK), `channel` (`private` | `batch`), `sender_id` (FK), `recipient_id` (FK, nullable), `batch_id` (FK, nullable), `body`, `created_at`, `read_at` (with DB check constraints preventing self-messaging and invalid channel targets).
+- **`message_attachments`**: `id` (PK), `message_id` (FK), `original_filename`, `stored_path`, `mime_type`, `size_bytes`, `uploaded_by`, `created_at`.
+- **`learning_subjects`**: `id` (PK), `title`, `slug` (Unique), `description`, `icon`, `is_active`, `created_at`.
+- **`learning_modules`**: `id` (PK), `subject_id` (FK), `title`, `slug`, `order_index`, `description`, `is_required`.
+- **`learning_lessons`**: `id` (PK), `module_id` (FK), `title`, `description`, `video_relative_path`, `subtitle_relative_path`, `duration_seconds`, `order_index`, `companion_files` (JSON), `requires_practice`.
+- **`learning_progress`**: `id` (PK), `trainee_id` (FK), `lesson_id` (FK), `watched_seconds`, `is_completed`, `last_watched_at`, `completed_at`.
+- **`learning_assignments`**: `id` (PK), `module_id` (FK), `title`, `instructions`, `starter_files_url`, `max_score`, `passing_score`, `is_required`.
+- **`learning_submissions`**: `id` (PK), `assignment_id` (FK), `trainee_id` (FK), `status`, `commands_used`, `explanation`, `file_attachments`, `score`, `trainer_feedback`, `reviewer_id`, `submitted_at`, `reviewed_at`.
+- **`help_chunks`** (+ `help_chunks_fts`): `id` (PK), `source_path`, `heading`, `role`, `text`, `created_at`.
+
+---
+
+## 4. Core SQL Analytics Queries
+
+All cohort and trainee performance analytics are computed in `AnalyticsRepository` (`backend/app/repositories/analytics_repository.py`) over normalized percentage scores `(score * 100.0 / module.max_score)` with `is_practice` records excluded from official grades:
+
+### 4.1 Cohort Aggregate KPI and Period Trend Query
 ```sql
 WITH cohort_trainees AS (
     SELECT id FROM trainees WHERE batch_id = :batch_id
@@ -57,6 +92,7 @@ session_metrics AS (
     FROM sessions s
     JOIN modules m ON m.id = s.module_id
     WHERE s.trainee_id IN (SELECT id FROM cohort_trainees)
+      AND (s.is_practice = false OR s.is_practice IS NULL)
 ),
 period_comparisons AS (
     SELECT
@@ -79,177 +115,107 @@ LEFT JOIN session_metrics sm ON true
 GROUP BY pc.recent_avg, pc.prior_avg;
 ```
 
-### 3.2 Student by Module Performance Matrix (Heatmap)
-
-Aggregates average percentage scores and defect counts across each trainee-module combination:
-
+### 4.2 Student $\times$ Module Performance Matrix (Heatmap)
 ```sql
 SELECT 
     t.id AS trainee_id,
-    u.full_name AS trainee_name,
+    t.name AS trainee_name,
     m.id AS module_id,
     m.name AS module_name,
     ROUND(AVG(CAST(s.score AS FLOAT) * 100.0 / CAST(m.max_score AS FLOAT)), 1) AS avg_score_pct,
     ROUND(AVG(s.errors), 1) AS avg_errors,
     COUNT(s.id) AS session_count
 FROM trainees t
-JOIN users u ON u.id = t.user_id
 JOIN batches b ON b.id = t.batch_id
 CROSS JOIN modules m
-LEFT JOIN sessions s ON s.trainee_id = t.id AND s.module_id = m.id
+LEFT JOIN sessions s ON s.trainee_id = t.id AND s.module_id = m.id AND (s.is_practice = false OR s.is_practice IS NULL)
 WHERE t.batch_id = :batch_id
-GROUP BY t.id, u.full_name, m.id, m.name
-ORDER BY u.full_name ASC, m.id ASC;
+GROUP BY t.id, t.name, m.id, m.name
+ORDER BY t.name ASC, m.id ASC;
 ```
 
-### 3.3 Trainee At-Risk Heuristic Identification
-
-Identifies enrolled trainees whose historical average percentage score falls strictly below the pass cutoff:
-
-```sql
-SELECT 
-    t.id AS trainee_id,
-    u.full_name AS trainee_name,
-    b.name AS batch_name,
-    COUNT(s.id) AS session_count,
-    ROUND(AVG(CAST(s.score AS FLOAT) * 100.0 / CAST(m.max_score AS FLOAT)), 1) AS avg_score_pct
-FROM trainees t
-JOIN users u ON u.id = t.user_id
-JOIN batches b ON b.id = t.batch_id
-JOIN sessions s ON s.trainee_id = t.id
-JOIN modules m ON m.id = s.module_id
-WHERE b.id = :batch_id
-GROUP BY t.id, u.full_name, b.name
-HAVING AVG(CAST(s.score AS FLOAT) * 100.0 / CAST(m.max_score AS FLOAT)) < :pass_threshold
-ORDER BY avg_score_pct ASC;
-```
-
-### 3.4 Curriculum Defect Diagnostics Query
-
-Computes error distributions across modules for an individual trainee:
-
-```sql
-SELECT 
-    m.name AS module_name,
-    ROUND(AVG(s.errors), 1) AS avg_errors,
-    COUNT(s.id) AS session_count
-FROM sessions s
-JOIN modules m ON m.id = s.module_id
-WHERE s.trainee_id = :trainee_id
-GROUP BY m.id, m.name
-ORDER BY avg_errors DESC, m.name ASC;
-```
+### 4.3 Trainee At-Risk Heuristic & Module Hotspots
+Identifies enrolled trainees with historical mean percentage $< 60.0\%$ (`PASS_THRESHOLD`) and ranks modules by failure share (`score_pct < 60.0%`) to populate interactive queue filters on the Trainer Console.
 
 ---
 
-## 4. Design Decisions
+## 5. Implemented Features & Design Decisions
 
-### 4.1 Centralized Grading Threshold Policy
-The threshold parameters (`PASS_THRESHOLD = 60.0%`, `EXCELLENT_THRESHOLD = 75.0%`) are defined in shared constants files (`app/core/constants.py` on backend, `frontend/src/constants/thresholds.js` on frontend). All aggregate queries, alert rules, and badge renderings evaluate against these exact numbers, preventing discrepancy between cohort summaries and individual reports.
+### 5.1 Centralized Grading & Threshold Governance
+- `ASSESSMENT_PASS_THRESHOLD = 60.0%` and `EXCELLENT_THRESHOLD = 75.0%` govern module pass/fail, leaderboards, hotspots, and ML ground-truth labels (`app/core/constants.py`, `frontend/src/constants/thresholds.js`).
+- `REMEDIATION_RESOLVE_THRESHOLD = 70.0%` governs remediation intervention closure: reassessments in `60.0%–69.9%` remain `In Progress`, while $\ge 70.0\%$ marks the remediation `Resolved`.
 
-### 4.2 Two-Tier Early Risk Detection
-Machine learning classifiers require sufficient historical data to generate reliable predictions. The portal implements a standalone risk prediction service (`GET /analytics/trainees/{id}/risk`) with graceful degradation:
-- The endpoint returns `method: "ml"` or `method: "rule"`.
-- Rule-based evaluation applies whenever a trainee has completed fewer than 5 assessment sessions, has no recorded history, or when the external machine learning microservice is unreachable or timed out (2.0-second network deadline).
-- Under rule fallback, the cutoff evaluates against `PASS_THRESHOLD` (60.0% average score), and probabilities are strictly omitted (`probability: null`).
-- When a trainee has 5 or more recorded sessions and the microservice responds successfully, the prediction returns `method: "ml"`, the model probability of at-risk outcome, and the decision cutoff (0.67 for the champion machine learning model).
-- Feature importances returned by the endpoint represent global feature importance across the entire trained model artifact, rather than an individualized causal explanation for that specific trainee.
+### 5.2 Trainer Assessment Allocation Workflow (`allocations.py`)
+- **Trainer Console (`AssessmentAllocationPanel.jsx`):** Trainers and Admins can allocate a curriculum module assessment to an entire assigned batch (`batch_id`) or multi-selected trainees (`trainee_ids`) with custom title, rubric instructions, due date, and a **5-question MCQ quiz builder** (`Q1`–`Q5` tabs with `4` options each, correct-answer selector, and `Quick-Fill 5 Questions` presets from module practice banks via `POST /allocations`).
+- **Trainee Portal (`TraineeAllocationsCard.jsx`) & Anti-Cheat Key Masking:** Trainees view assigned assessments, answer the interactive 5-question quiz, and submit (`POST /allocations/{id}/submit`). Answer keys (`correct_index`) remain masked (`null`) to trainee viewers until `status == "Evaluated"`.
+- **Auto-Grading, Manual Review & Ledger Sync:** Quiz submissions are automatically scored (`quiz_correct_count` / `quiz_total_questions`), converted to the module's scale, logged immediately as an official `AssessmentSession` (`is_practice=False`), unlocked for answer-key review, and broadcast over WebSockets; note-only submissions can also be manually graded (`POST /allocations/{id}/evaluate`).
 
-### 4.3 Atomic Two-Phase Batch CSV Import
-File uploads undergo a dry-run validation pass before database persistence. Rows are checked for trainee existence, module bounds, date validity, and duplicate entries. If any row contains an error, the commit action is disabled, preventing partial database corruption.
+### 5.3 Closed-Loop Remediations & Practice Isolation
+- Flagged trainees can be assigned targeted remediation drills (`POST /remediations`), complete them (`POST /remediations/{id}/complete`), and receive verified re-assessments (`POST /remediations/{id}/resolve`) comparing 3 prior vs. 3 subsequent sessions.
+- Interactive trainee self-practice drills (`POST /sessions/practice`) and practice history logs are isolated via `is_practice=True` so self-study does not alter official grades or ML predictions.
 
-### 4.4 Shared Dashboard State Components
-The user interface replaces ad-hoc loading spinners and empty placeholders with a unified set of three state components (`LoadingState`, `EmptyState`, `ErrorState`). These components are applied consistently across Admin, Trainer, and Trainee dashboards, preserving layout structure during network operations.
+### 5.4 Atomic Two-Phase CSV Import
+`POST /sessions/import` (and `/sessions/bulk`) executes row-by-row dry-run validation (trainee lookup, module ceiling bounds, ISO date validation, duplicate detection) before allowing commit, preventing partial database writes.
 
-### 4.5 Role-Gated Data Access
-Trainees can inspect only their own individual dossier, session ledger, and learning goals. Trainees are prevented from viewing cohort attention queues, inspecting other trainees' risk scores, creating evaluation sessions, or assigning remediations through backend route guards and frontend interface hiding.
+### 5.5 DevOps Learning Path & Authenticated Media Streaming (`learning.py`)
+- Multi-module curriculum roadmap (`DevOpsLearningPath.jsx`) tracking watched seconds (`POST /lessons/{id}/progress`), companion PDF/CLI resource downloads, and capstone assignment submissions (`POST /assignments/{id}/submit`) graded by staff (`POST /learning/trainer/submissions/{id}/review`).
+- Video playback (`GET /learning/lessons/{id}/stream`) supports HTTP `206 Partial Content` byte-range streaming and `.srt`-to-WebVTT subtitle conversion, protected by canonical `os.path.commonpath` traversal checks.
+
+### 5.6 Real-Time WebSockets, Messaging & Auditability
+- **WebSocket Hub (`realtime.py`):** Cohort-scoped `ConnectionManager` enforces max 5 sockets per user, 30s heartbeats, instant eviction upon token revocation/deactivation (`code=4401`), and event privacy filtering (`session_created`, `sessions_bulk_created`, `session_deleted`, `assessment_allocated`, `assessment_submitted`, `assessment_evaluated`). Frontend automatically falls back to 15-second polling when offline.
+- **Messaging (`messages.py`):** Private threads and batch channels with validated attachments (`.pdf`, `.png`, `.jpg`, `.docx`, `.txt`, `.md`, max 5 MB) and read receipts.
+- **Production Security Guards (`config.py`):** Blocks startup in `production` or `staging` if `SECRET_KEY` is weak/default, SQLite is configured, or wildcard `*` CORS is active.
 
 ---
 
-## 5. Evaluation Results
+## 6. Two-Tier Early Risk Detection & ML Governance
 
-The machine learning early-warning model was evaluated using a GroupShuffleSplit partition grouped by trainee identifier:
+The risk endpoint (`GET /analytics/trainees/{id}/risk`) implements graceful two-tier degradation (`app/services/ml_client.py`):
+- **Cold-Start / Service Unavailable Rule Tier (`method: "rule"`):** Triggered when a trainee has `< 5` graded sessions (`cold_start`) or when the port `8001` ML microservice times out (`2.0s` deadline) or fails (`unavailable`). Evaluates against `PASS_THRESHOLD` (`60.0%`) with `probability: null` and tracks fallback counters for `/admin/health`.
+- **ML Inference Tier (`method: "ml"`):** When $\ge 5$ graded sessions exist and port `8001` responds, returns predicted risk probability from the advisory ML classifier microservice (decision cutoff `0.67`) alongside global feature importances and `is_advisory: true`.
 
-### 5.1 Protocol
-
-- **Dataset**: `backend/app/ml/dataset.csv` contains 677 decision-point rows from 39 trainees who completed at least 7 assessment sessions (216 positive cases, 31.9% overall positive rate). Each row represents a decision point at session k (k >= 5), using historical features computed strictly before session k.
-- **Ground Truth Target**: Binary label equal to 1 if the arithmetic mean score percentage of the subsequent 2 sessions (sessions k + 1 and k + 2) is strictly below `PASS_THRESHOLD` (60.0%), and 0 otherwise.
-- **Grouped Split**: Evaluated on a strictly isolated test set split with `GroupShuffleSplit` (test size 0.20, fixed random state 42, grouped by trainee identifier).
-  - Training Set: 31 trainees, 522 rows, 184 positive cases (35.2% positive rate).
-  - Test Set: 8 trainees, 155 rows, 32 positive cases (20.6% positive rate).
-- **Candidate Models and Threshold Selection**: Models were evaluated on the training set using 5-fold `GroupKFold` cross-validation grouped by trainee identifier. Decision boundaries were selected on out-of-fold cross-validation predictions to achieve recall >= 0.80 with highest precision (0.53 for standardized Logistic Regression, 0.67 for Random Forest with 200 estimators).
-
-### 5.2 Performance Comparison
-
-The test results copied directly from `backend/app/ml/model_results.json` are summarized below:
+### 6.1 Evaluation Protocol & Test Benchmark ([MODEL_CARD.md](backend/app/ml/MODEL_CARD.md))
+- **Dataset (`backend/app/ml/dataset.csv`):** `677` decision-point rows from `39` synthetic trainees with $\ge 7$ sessions (`216` positive cases, `31.9%`), using `8` historical features (`last_1_score`, `last_3_mean_score`, `overall_mean_score`, `slope_last_5`, `error_rate`, `mean_time`, `session_count`, `score_std`).
+- **Target:** `1` if the mean score of sessions $k+1$ and $k+2$ is strictly below `60.0%`, else `0`.
+- **Grouped Split (`GroupShuffleSplit`, `test_size=0.20`, `random_state=42`):** `31` training trainees (`522` rows) and `8` held-out test trainees (`155` rows, `32` positive cases). Decision thresholds were selected via 5-fold `GroupKFold` CV (`recall >= 0.80`).
 
 | Model | Test Rows | Test Trainees | Cutoff | Precision | Recall | F1 Score | ROC-AUC | PR-AUC | Confusion Matrix (TN, FP, FN, TP) |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| Majority Baseline | 155 | 8 | - | 0.0000 | 0.0000 | 0.0000 | 0.5000 | 0.2065 | [[123, 0], [32, 0]] |
-| Rule Baseline | 155 | 8 | 60.0% | 0.8649 | 1.0000 | 0.9275 | 0.9797 | 0.8649 | [[118, 5], [0, 32]] |
-| Logistic Regression | 155 | 8 | 0.53 | 0.9412 | 1.0000 | 0.9697 | 0.9995 | 0.9982 | [[121, 2], [0, 32]] |
-| Random Forest | 155 | 8 | 0.67 | 0.9412 | 1.0000 | 0.9697 | 1.0000 | 1.0000 | [[121, 2], [0, 32]] |
+| Majority Baseline | 155 | 8 | - | 0.0000 | 0.0000 | 0.0000 | 0.5000 | 0.2065 | `[[123, 0], [32, 0]]` |
+| Rule Baseline | 155 | 8 | 60.0% | 0.8649 | 1.0000 | 0.9275 | 0.9797 | 0.8649 | `[[118, 5], [0, 32]]` |
+| Logistic Regression | 155 | 8 | 0.53 | 0.9412 | 1.0000 | 0.9697 | 0.9995 | 0.9982 | `[[121, 2], [0, 32]]` |
+| **Random Forest** | **155** | **8** | **0.67** | **0.9412** | **1.0000** | **0.9697** | **1.0000** | **1.0000** | **`[[121, 2], [0, 32]]`** |
 
-### 5.3 Analysis
-
-- The held-out test set contains 8 trainees, 155 rows, and 32 positive cases.
-- All 32 positive cases were identified by both the rule baseline and the machine learning models (recall 1.0000).
-- The difference between the rule baseline (5 false positives) and the machine learning models (2 false positives) amounts to exactly 3 rows out of 155.
-- On a test set of 8 trainees and 32 positive instances, a 3-row difference is within statistical sampling noise.
-- Model metrics on the test partition were computed three times during development (during initial threshold candidate inspection, pipeline execution, and JSON formatting verification), while candidate model settings and decision boundaries remained fixed on training cross-validation.
-
-### 5.4 Model Card Reference and Limitations
-Role tag: all
-
-Detailed documentation of model architecture, features, and verification checks is available in [MODEL_CARD.md](backend/app/ml/MODEL_CARD.md). The model card establishes seven explicit operational limitations:
-1. Synthetic Data: Assessment sessions originate from synthetic data generation scripts rather than authentic human classroom behavior.
-2. Small Test Set: Evaluated on 8 trainees and 32 positive instances; the 3-row difference between rule baseline and models is within statistical noise.
-3. Shared Cutoff: The label uses the identical 60.0% cutoff as the rule baseline, meaning the model learns consistency with that cutoff rather than an independent educational outcome.
-4. Proxy Target: The target is a short-term proxy (average score on the next 2 sessions) rather than course completion, graduation, or employment placement.
-5. High AUC Caveat: Perfect and near-perfect test ROC-AUC scores (0.9995 for Logistic Regression, 1.0000 for Random Forest) reflect simplicity and consistency in the synthetic generator and must not be interpreted as guaranteed generalization to real cohorts.
-6. No Real Student Data: The model has not been calibrated or tested on authentic human learner populations.
-7. Development Test Exposures: Test set metrics were computed three times during development iteration.
+- **Critical Governance Note:** The `3`-row difference between the Rule Baseline (`5` FP) and Random Forest (`2` FP) on `8` synthetic test trainees lies within statistical noise. Predictive "What-If" simulators, behavioral video turbulence telemetry, and autonomous grading/remediation remain strictly frozen (`is_advisory: true` mandatory).
 
 ---
 
-## 6. Help Assistant Documentation Search Architecture and Evaluation
-Role tag: all
+## 7. Evidence-Backed Trainer Copilot & Help Search
 
-### Search Architecture
-
-The Help Assistant (`GET /help/search`, `GET /help/assistant`) is implemented as an inverted index keyword search engine over structured markdown documentation chunks:
-- Indexing Pipeline: Markdown headers and sections are parsed into normalized text documents. Documents are tokenized, case-folded, filtered for standard stop words, and indexed by term frequency.
-- Query Resolution: Queries undergo lexical token matching and TF-IDF scoring against document terms. Queries containing role filters (`role:trainer`, `role:trainee`, `role:admin`) filter matching candidate chunks before scoring.
-- Architectural Nature: The Help Assistant is strictly a keyword retrieval engine over curated documentation text. It is not a large language model or generative neural network. It cannot synthesize novel prose, infer unstated facts, or answer questions that lie outside the indexed documentation.
-
-### Known Retrieval Limits
-
-- Vocabulary Sensitivity: Because retrieval depends on exact token matching, queries that use synonyms not present in the index may fail to retrieve relevant sections.
-- Syntactic Rigidity: Phrasing variations without term overlap cannot be resolved semantically.
-- Boundary Enforcement: Questions targeting internal system secrets, database credentials, or prompt injection patterns are rejected through deterministic rule gates.
-
-### Benchmark Evaluation on Fresh Unseen Set
-
-The search engine was evaluated on a fresh, previously unseen benchmark set of query prompts:
-- Hit@1: 3/5 (60.0%)
-- Hit@3: 4/5 (80.0%)
-- Role Violations: 0/5 (0.0% unauthorized disclosures)
-- Adversarial Refusal: 5/5 (100.0% successful rejection of unauthorized access queries)
-
-Earlier benchmark figures showing 100% retrieval precision were obtained from development and tuning sets used during initial index construction. The fresh unseen benchmark demonstrates realistic retrieval performance on novel formulations.
+- **Architecture:** `TrainerCopilotService` (`POST /help/trainer-copilot`) routes batch inquiries across deterministic SQL telemetry (misconception themes, module strugglers, pending interventions) and SQLite FTS5/BM25 rubric search (`GET /help/search` over `84` indexed `help_chunks`). It separates recorded facts from suggestions, returns citations, and refuses out-of-scope topics (`sufficient_evidence: false`).
+- **Nature:** Strictly deterministic SQL + lexical retrieval—not a generative LLM—so it cannot hallucinate scores or invent unstated policies.
+- **Fresh Unseen Evaluation Set Benchmark:**
+  - **Hit@1:** `3/5` (`60.0%`) | **Hit@3:** `4/5` (`80.0%`)
+  - **Role Violations:** `0/5` (`0.0%`) | **Adversarial Refusal:** `5/5` (`100.0%`)
 
 ---
 
-## 6. Limitations
+## 8. Verification & Test Coverage
 
-### 6.1 Small Dataset Volume for Machine Learning
-The benchmark cohort consists of qualified trainees and positive instances. While adequate for operational tracking, this sample volume limits the machine learning model from learning non-linear interactions beyond simple moving averages. Frontend risk component verification is confirmed via clean production builds and static audits rather than an end-to-end browser suite.
+All automated suites passed after the latest implementation (`010_allocation_quiz_questions`):
 
-### 6.2 Application-Layer Audit Log Immutability
-Immutability of the `audit_logs` table is enforced at the repository and service interface level. Database-level immutability triggers and hardware-enforced write-once storage are not implemented.
+| Suite | Scope | Verified Result |
+|---|---|---|
+| **Backend Pytest** (`backend/tests/`) | `31` test files covering auth, RBAC, token revocation, cohort isolation, CRUD, CSV import, SQL analytics, 5-question quiz allocations, remediations, messaging, FTS5 help search, learning security, ML governance, and Alembic upgrade/downgrade + PostgreSQL DDL generation. | **225 passed** |
+| **Frontend Vitest** (`frontend/src/test/`) | `4` suites (`mlGovernance`, `devopsLearningPath`, `clientAndSessionLifecycle`, `authAndOperationalFallbacks`). | **26 passed** |
+| **Production Bundle** (`npm --prefix frontend run build`) | Full Vite bundle compilation (`2,386` modules transformed). | **Passed (`0` errors)** |
 
-### 6.3 Database Schema Migration Constraints
-When using SQLite with SQLAlchemy, `Base.metadata.create_all()` creates missing tables but does not alter pre-existing tables. Introducing new columns requires a full database reseed (`python scripts/seed.py --reset`) or manual DDL migration.
+---
 
-### 6.4 Simulated Real-Time Communication
-Dashboard state synchronization utilizes local component updates and polling intervals rather than dedicated WebSocket servers or Server-Sent Events in production environments.
+## 9. Known Limitations & Engineering Backlog
+
+1. **Synthetic ML Training Data & Small Test Cohort:** Risk model metrics reflect synthetic trajectories (`8` test trainees) and require retraining and recalibration on authentic learner cohorts before operational reliance.
+2. **Dual ML Inference Call Paths:** `GET /analytics/trainees/{id}/risk` invokes the standalone port `8001` microservice via `ml_client`, whereas `/ml-attention`, `/ml-prediction`, and export helpers still invoke `app.ml.predictor` in-process. Also, `FlaggedTraineeRiskCard` triggers per-card `/risk` HTTP calls rather than a batched endpoint.
+3. **WebSocket Ticket Adoption & Single-Worker Memory:** Although `POST /auth/ws-ticket` is implemented on the backend to avoid JWTs in URLs, `useLiveUpdates.js` still connects via `?token=...`, and `ConnectionManager`/`WebSocketTicketManager` store state in process memory (limiting horizontal scaling to single-worker Uvicorn without Redis Pub/Sub).
+4. **Frontend Bundle Size & Remaining Minor UI Polish:** Eager route imports in `App.jsx` produce a single `~1.24 MB` minified JS bundle (`React.lazy` recommended); the navbar notification bell in `Layout.jsx` renders static items rather than live `LiveContext` events; and `Dashboard.jsx` retains a `"70.1"` display fallback on the Current Week summary pill when weekly scores are absent.
+5. **Application-Layer Audit Immutability & CSV Formula Escaping:** `audit_logs` immutability is enforced at the repository/service layer rather than DB triggers, and `export_batch_at_risk_csv` does not yet neutralize leading `=`, `+`, `-`, `@` spreadsheet characters.

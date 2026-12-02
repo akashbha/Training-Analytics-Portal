@@ -156,17 +156,17 @@ class ConnectionManager:
                 if session.role == "trainee" and session.trainee_id is not None:
                     event_type = event.get("type")
 
-                    if event_type in ("session_created", "session_deleted"):
+                    if event_type in ("session_created", "session_deleted", "assessment_submitted", "assessment_evaluated"):
                         if event.get("trainee_id") == session.trainee_id:
                             await session.websocket.send_json(event)
                             self.messages_sent += 1
 
-                    elif event_type == "sessions_bulk_created":
+                    elif event_type in ("sessions_bulk_created", "assessment_allocated"):
                         bulk_trainee_ids = event.get("trainee_ids", [])
                         if session.trainee_id in bulk_trainee_ids:
                             # Sanitized payload: hide all other trainee IDs and names
                             trainee_payload = {
-                                "type": "sessions_bulk_created",
+                                "type": event_type,
                                 "count": 1,
                                 "batch_ids": event.get("batch_ids", []),
                                 "trainee_ids": [session.trainee_id]

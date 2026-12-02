@@ -17,6 +17,7 @@ from app.models.message import Message
 from app.models.message_attachment import MessageAttachment
 from app.models.help_chunk import HelpChunk
 from app.models.revoked_token import RevokedToken
+from app.models.assessment_allocation import AssessmentAllocation
 from app.models.learning import (
     LearningSubject,
     LearningModule,

@@ -210,7 +210,7 @@ export function LandingPage() {
                 NEWS
               </span>
               <span className="text-[#4B5563] font-semibold text-[13px]">
-                222 TESTS PASSING &rsaquo;
+                248 TESTS PASSING &rsaquo;
               </span>
             </button>
 

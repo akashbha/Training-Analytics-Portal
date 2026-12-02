@@ -69,3 +69,29 @@ def notify_session_deleted(trainee_id: int, batch_id: int) -> None:
         "batch_id": batch_id
     }
     _safe_dispatch(event)
+
+
+def notify_allocations_created(allocations: list) -> None:
+    """Broadcasts batch/trainee assessment allocation event after commit."""
+    if not allocations:
+        return
+    batch_ids = list({a.batch_id for a in allocations if a.batch_id})
+    trainee_ids = list({a.trainee_id for a in allocations})
+    _safe_dispatch({
+        "type": "assessment_allocated",
+        "count": len(allocations),
+        "batch_ids": batch_ids,
+        "trainee_ids": trainee_ids,
+    })
+
+
+def notify_allocation_updated(event_type: str, allocation) -> None:
+    """Broadcasts allocation submission or evaluation updates."""
+    if not allocation:
+        return
+    _safe_dispatch({
+        "type": event_type,
+        "allocation_id": allocation.id,
+        "trainee_id": allocation.trainee_id,
+        "batch_id": allocation.batch_id,
+    })

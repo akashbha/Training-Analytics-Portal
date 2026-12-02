@@ -12,8 +12,8 @@ export function UnauthorizedPage({ message }) {
         <div className="w-12 h-12 rounded-full bg-amber-100 text-amber-700 mx-auto flex items-center justify-center font-bold text-lg">
           🔒
         </div>
-        <h1 className="text-xl font-bold text-slate-900">Access Restricted</h1>
-        <p className="text-xs text-slate-600">
+        <h1 className="text-xl font-bold text-[#1C1B17]">Access Restricted</h1>
+        <p className="text-xs text-[#787063]">
           {message ||
             "This section requires trainer or administrator privileges. Trainees are only permitted to view their own verified performance profile."}
         </p>

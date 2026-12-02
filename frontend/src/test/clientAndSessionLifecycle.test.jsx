@@ -294,7 +294,9 @@ describe("Real apiClient interceptors, session lifecycle, 404 contract, and KPI 
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: /welcome back/i })).toBeInTheDocument();
     });
-    expect(screen.getByRole("alert")).toHaveTextContent(/token revoked/i);
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(/token revoked/i);
+    });
     expect(localStorage.getItem("token")).toBeNull();
   });
 

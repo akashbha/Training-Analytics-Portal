@@ -9,11 +9,11 @@ export function Card({
   className = "",
   ...props
 }) {
-  const baseStyles = "rounded-xl transition-all";
+  const baseStyles = "rounded-2xl transition-all";
   const variants = {
-    white: "bg-white text-slate-900 shadow-sm border border-slate-200/80 p-6",
-    dark: "bg-slate-900 text-white shadow-md p-6",
-    light: "bg-slate-50 text-slate-900 border border-slate-200/60 p-6",
+    white: "bg-white text-[#1C1B17] shadow-xs border border-[#F0E3D5] p-6",
+    dark: "bg-[#1C1B17] text-white shadow-md p-6 border border-[#272520]",
+    light: "bg-[#FDF8F2] text-[#1C1B17] border border-[#F0E3D5] p-6",
   };
 
   const selectedVariant = variants[variant] || variants.white;

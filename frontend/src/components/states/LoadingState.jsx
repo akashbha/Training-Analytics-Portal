@@ -23,11 +23,11 @@ export function LoadingState({
   if (compact) {
     return (
       <div
-        className={`flex items-center justify-center space-x-2 py-4 px-3 text-slate-500 text-xs font-medium ${className}`}
+        className={`flex items-center justify-center space-x-2 py-4 px-3 text-[#787063] text-xs font-medium ${className}`}
         role="status"
         aria-live="polite"
       >
-        <Loader2 className={`${iconSize} animate-spin text-blue-600 shrink-0`} />
+        <Loader2 className={`${iconSize} animate-spin text-[#F09A3E] shrink-0`} />
         <span>{message}</span>
       </div>
     );
@@ -39,13 +39,13 @@ export function LoadingState({
       role="status"
       aria-live="polite"
     >
-      <div className="p-3 rounded-2xl bg-blue-50 border border-blue-100 text-blue-600 shadow-2xs">
+      <div className="p-3 rounded-2xl bg-[#FEF4E8] border border-[#FBD1A7] text-[#F09A3E] shadow-2xs">
         <Loader2 className={`${iconSize} animate-spin`} />
       </div>
       <div className="space-y-1">
-        <p className="text-xs font-bold text-slate-800 tracking-tight">{message}</p>
+        <p className="text-xs font-bold text-[#1C1B17] tracking-tight">{message}</p>
         {description && (
-          <p className="text-[11px] text-slate-400 max-w-xs mx-auto leading-relaxed">
+          <p className="text-[11px] text-[#787063] max-w-xs mx-auto leading-relaxed">
             {description}
           </p>
         )}

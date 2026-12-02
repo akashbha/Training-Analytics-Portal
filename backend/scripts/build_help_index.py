@@ -618,6 +618,53 @@ CHUNK_ALIASES: Dict[str, List[str]] = {
         "detailed per trainee predictions and evaluation records",
         "individual candidate prediction rows in evaluation json",
         "record count of detailed trainee evaluation outcomes"
+    ],
+
+    # REPORT.md Section Aliases
+    "3. Relational Database Schema (Alembic Head: `010_allocation_quiz_questions`)": [
+        "relational database tables and alembic schema head 010",
+        "overview of all 21 database tables in training analytics portal",
+        "database schema summary for users cohorts assessments and learning"
+    ],
+    "4.1 Cohort Aggregate KPI and Period Trend Query": [
+        "sql query computing cohort mean score pass rate and period delta",
+        "how analytics repository calculates batch kpis from normalized scores",
+        "cohort aggregate score trend query excluding practice drills"
+    ],
+    "4.2 Student $\\times$ Module Performance Matrix (Heatmap)": [
+        "sql query building student by module heatmap performance grid",
+        "computing average score percentage errors and counts per module",
+        "trainer cohort heatmap matrix aggregation query"
+    ],
+    "4.3 Trainee At-Risk Heuristic & Module Hotspots": [
+        "how at-risk trainees and high-failure modules are flagged",
+        "identifying trainees below 60 percent threshold and module hotspots",
+        "trainer queue heuristic for module difficulty ranking"
+    ],
+    "5.4 Atomic Two-Phase CSV Import": [
+        "atomic csv import dry-run validation before database commit",
+        "how bulk session upload validates trainees bounds and duplicates",
+        "two-phase spreadsheet import preventing partial batch commits"
+    ],
+    "5.6 Real-Time WebSockets, Messaging & Auditability": [
+        "websocket hub ticket revocation cohort messaging and config guards",
+        "real-time live updates attachment limits and production security checks",
+        "audit logging messaging channels and socket connection management"
+    ],
+    "6. Two-Tier Early Risk Detection & ML Governance": [
+        "two-tier fallback between 60 percent cold-start rule and ml service",
+        "how early risk detection handles cold start and microservice downtime",
+        "advisory risk prediction governance and fallback counters"
+    ],
+    "6.1 Evaluation Protocol & Test Benchmark ([MODEL_CARD.md](backend/app/ml/MODEL_CARD.md))": [
+        "model evaluation dataset split thresholds and benchmark table",
+        "grouped shuffle split holdout comparison against baseline rule",
+        "precision recall roc-auc benchmark metrics in model card"
+    ],
+    "9. Known Limitations & Engineering Backlog": [
+        "documented system limitations synthetic data and backlog items",
+        "technical constraints including dual inference paths and ws tickets",
+        "known engineering gaps bundle size and csv formula escaping"
     ]
 }
 

@@ -7,6 +7,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { LoadingState, EmptyState, ErrorState } from "../components/states/index.js";
 import { HelpAssistantPanel } from "../components/HelpAssistantPanel.jsx";
 import { FlaggedTraineeRiskCard } from "../components/FlaggedTraineeRiskCard.jsx";
+import { AssessmentAllocationPanel } from "../components/AssessmentAllocationPanel.jsx";
 import {
   ResponsiveContainer,
   ComposedChart,
@@ -70,6 +71,7 @@ import {
   Copy,
   Check,
   Clock,
+  ClipboardCheck,
 } from "lucide-react";
 import { PASS_THRESHOLD, EXCELLENT_THRESHOLD, COLD_START_SESSIONS, COLD_START_CUTOFF } from "../constants/thresholds.js";
 
@@ -104,6 +106,17 @@ function getTraineeAvatar(trainee, idx = 0) {
   if (tid && TRAINEE_AVATARS[tid]) return TRAINEE_AVATARS[tid];
   const charCode = (trainee?.name || "A").charCodeAt(0) + (tid || idx || 0);
   return DEFAULT_AVATARS_LIST[charCode % DEFAULT_AVATARS_LIST.length];
+}
+
+function handleAvatarError(e, name = "TR") {
+  const initials = (name || "TR")
+    .split(" ")
+    .map((n) => n[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+  e.currentTarget.onerror = null;
+  e.currentTarget.src = `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64"><rect width="64" height="64" rx="32" fill="%231C1B17"/><text x="50%" y="54%" font-size="20" font-weight="800" fill="%23F09A3E" text-anchor="middle" dominant-baseline="middle" font-family="sans-serif">${initials}</text></svg>`;
 }
 
 function getPlainReason(item) {
@@ -166,8 +179,8 @@ function getSeverity(item) {
   return {
     rank: 3,
     label: "Watch (cold start)",
-    bg: "bg-slate-100 text-slate-700 border-slate-200",
-    dot: "bg-slate-500",
+    bg: "bg-[#FEF4E8] text-[#B45309] border-[#FBD1A7]",
+    dot: "bg-[#F09A3E]",
   };
 }
 
@@ -176,6 +189,7 @@ export function Dashboard() {
   const { isTrainer, user } = useAuth();
   const [searchQuery, setSearchQuery] = useState("");
   const [progressionView, setProgressionView] = useState("columns"); // "columns" | "curve"
+  const [allocateSignal, setAllocateSignal] = useState(0);
 
   // Available Curriculum Modules (for real remediation assignment)
   const [availableModules, setAvailableModules] = useState([]);
@@ -449,10 +463,17 @@ export function Dashboard() {
     useCallback(
       (event) => {
         if (!event || !selectedBatchId) return;
-        const { type, batch_id } = event;
+        const { type, batch_id, batch_ids } = event;
+        const matchesBatch =
+          Number(batch_id) === Number(selectedBatchId) ||
+          (Array.isArray(batch_ids) && batch_ids.map(Number).includes(Number(selectedBatchId)));
         if (
-          (type === "session_created" || type === "session_deleted") &&
-          Number(batch_id) === Number(selectedBatchId)
+          (type === "session_created" ||
+            type === "session_deleted" ||
+            type === "assessment_allocated" ||
+            type === "assessment_submitted" ||
+            type === "assessment_evaluated") &&
+          matchesBatch
         ) {
           if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
           debounceTimerRef.current = setTimeout(() => silentRefetchAll(), 400);
@@ -804,7 +825,7 @@ export function Dashboard() {
   };
 
   return (
-    <div className="space-y-6 pb-12 font-sans selection:bg-blue-600 selection:text-white">
+    <div className="space-y-6 pb-12 font-sans selection:bg-[#F09A3E] selection:text-white">
       {/* =========================================================================
           1. HEADER & CONTROLS STRIP (Cohort Triage Strip)
           ========================================================================= */}
@@ -823,39 +844,8 @@ export function Dashboard() {
           </p>
         </div>
 
-        {/* Action Controls: Cohort Selector, Assigned Trainers, Dev State Switcher, Refresh, Log Session */}
+        {/* Action Controls: Cohort Selector, Assigned Trainers, Refresh, Log Session */}
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* Step 9 State Switcher Pills (Dev Environment Only) */}
-          {import.meta.env.DEV && (
-            <div className="inline-flex items-center p-0.5 bg-[#FEF4E8] rounded-xl text-xs font-bold text-[#787063] border border-[#FBD1A7]/80 shadow-2xs">
-              {["live", "loading", "empty", "error"].map((st) => {
-                const isActive = (demoState === null && st === "live") || demoState === st;
-                return (
-                  <button
-                    key={st}
-                    type="button"
-                    onClick={() => {
-                      const next = new URLSearchParams(searchParams);
-                      if (st === "live") {
-                        next.delete("state");
-                      } else {
-                        next.set("state", st);
-                      }
-                      setSearchParams(next);
-                    }}
-                    className={`px-2.5 py-1 rounded-lg capitalize transition-all cursor-pointer ${
-                      isActive
-                        ? "bg-white text-[#1C1B17] shadow-2xs font-extrabold"
-                        : "text-[#787063] hover:text-[#1C1B17]"
-                    }`}
-                  >
-                    {st}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
           {/* Cohort Selector */}
           <div className="relative">
             <select
@@ -923,6 +913,19 @@ export function Dashboard() {
             <RotateCw className="w-4 h-4" />
           </button>
 
+          {/* Allocate Cohort Assessment Trigger */}
+          {(isTrainer || user?.role === "admin") && (
+            <button
+              type="button"
+              disabled={!selectedBatchId}
+              onClick={() => setAllocateSignal((n) => n + 1)}
+              className="px-3.5 py-2 rounded-xl bg-[#1C1B17] hover:bg-[#272520] text-[#F09A3E] text-xs font-bold flex items-center space-x-1.5 shadow-sm transition-all cursor-pointer disabled:opacity-50"
+            >
+              <ClipboardCheck className="w-3.5 h-3.5" />
+              <span>Allocate Assessment</span>
+            </button>
+          )}
+
           {/* Log New Session Link */}
           {isTrainer && (
             <Link
@@ -960,7 +963,7 @@ export function Dashboard() {
           ========================================================================= */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Metric 1: Mean Score */}
-        <div className="bg-white rounded-lg border border-[#F0E3D5] p-5 shadow-[0_2px_12px_rgba(28,27,23,0.03)] flex flex-col justify-between transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_8px_24px_rgba(28,27,23,0.08)] cursor-default">
+        <div className="bg-white rounded-2xl border border-[#F0E3D5] p-5 shadow-[0_2px_12px_rgba(28,27,23,0.03)] flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_8px_24px_rgba(28,27,23,0.06)] cursor-default">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-xl bg-[#1C1B17] text-white flex items-center justify-center shadow-xs shrink-0">
@@ -1031,7 +1034,7 @@ export function Dashboard() {
         </div>
 
         {/* Metric 2: Pass Rate at 60% Cutoff */}
-        <div className="bg-white rounded-lg border border-[#F0E3D5] p-5 shadow-[0_2px_12px_rgba(28,27,23,0.03)] flex flex-col justify-between transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_8px_24px_rgba(28,27,23,0.08)] cursor-default">
+        <div className="bg-white rounded-2xl border border-[#F0E3D5] p-5 shadow-[0_2px_12px_rgba(28,27,23,0.03)] flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_8px_24px_rgba(28,27,23,0.06)] cursor-default">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-xl bg-[#1C1B17] text-white flex items-center justify-center shadow-xs shrink-0">
@@ -1087,7 +1090,7 @@ export function Dashboard() {
         </div>
 
         {/* Metric 3: Sessions Evaluated */}
-        <div className="bg-white rounded-lg border border-[#F0E3D5] p-5 shadow-[0_2px_12px_rgba(28,27,23,0.03)] flex flex-col justify-between transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_8px_24px_rgba(28,27,23,0.08)] cursor-default">
+        <div className="bg-white rounded-2xl border border-[#F0E3D5] p-5 shadow-[0_2px_12px_rgba(28,27,23,0.03)] flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_8px_24px_rgba(28,27,23,0.06)] cursor-default">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-xl bg-[#1C1B17] text-white flex items-center justify-center shadow-xs shrink-0">
@@ -1139,7 +1142,7 @@ export function Dashboard() {
         </div>
 
         {/* Metric 4: Enrolled Trainees */}
-        <div className="bg-white rounded-lg border border-[#F0E3D5] p-5 shadow-[0_2px_12px_rgba(28,27,23,0.03)] flex flex-col justify-between transition-all duration-200 hover:-translate-y-1 hover:shadow-[0_8px_24px_rgba(28,27,23,0.08)] cursor-default">
+        <div className="bg-white rounded-2xl border border-[#F0E3D5] p-5 shadow-[0_2px_12px_rgba(28,27,23,0.03)] flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_8px_24px_rgba(28,27,23,0.06)] cursor-default">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-xl bg-[#1C1B17] text-white flex items-center justify-center shadow-xs shrink-0">
@@ -1191,10 +1194,19 @@ export function Dashboard() {
         </div>
       </section>
 
+      {/* Assessment Allocations (Directly below KPIs for immediate visibility) */}
+      <AssessmentAllocationPanel
+        batchId={selectedBatchId}
+        batchName={activeBatch?.name}
+        availableModules={availableModules}
+        onAllocationChanged={silentRefetchAll}
+        openModalSignal={allocateSignal}
+      />
+
       {/* =========================================================================
           3. NEEDS ATTENTION QUEUE (Trainer Home Priority Workflow)
           ========================================================================= */}
-      <section className="bg-white rounded-lg border border-[#F0E3D5] p-5 sm:p-6 shadow-[0_2px_12px_rgba(28,27,23,0.03)]">
+      <section className="bg-white rounded-2xl border border-[#F0E3D5] p-5 sm:p-6 shadow-[0_2px_12px_rgba(28,27,23,0.03)]">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#F0E3D5]">
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 rounded-xl bg-[#1C1B17] text-white flex items-center justify-center shadow-xs shrink-0">
@@ -1376,7 +1388,7 @@ export function Dashboard() {
       </section>
 
       {/* Intervention Outcome Tracker (Enhancement 1) */}
-      <section className="bg-white rounded-lg border border-[#F0E3D5] p-5 sm:p-6 shadow-[0_2px_12px_rgba(28,27,23,0.03)] space-y-5">
+      <section className="bg-white rounded-2xl border border-[#F0E3D5] p-5 sm:p-6 shadow-[0_2px_12px_rgba(28,27,23,0.03)] space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#F0E3D5] pb-4">
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 rounded-xl bg-[#1C1B17] text-white flex items-center justify-center shadow-xs">
@@ -1477,6 +1489,7 @@ export function Dashboard() {
                         <img
                           src={getTraineeAvatar({ id: rem.trainee_id, name: rem.trainee_name })}
                           alt={rem.trainee_name}
+                          onError={(e) => handleAvatarError(e, rem.trainee_name)}
                           className="w-9 h-9 rounded-full object-cover border border-[#F0E3D5] shrink-0"
                         />
                         <div className="min-w-0">
@@ -1495,7 +1508,7 @@ export function Dashboard() {
                           isResolved
                             ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                             : rem.status === "Completed"
-                            ? "bg-purple-50 text-purple-800 border-purple-200"
+                            ? "bg-[#FEF0E1] text-[#B45309] border-[#FBD1A7]"
                             : isInProgress
                             ? "bg-amber-50 text-amber-800 border-amber-200"
                             : "bg-[#F5E8D8] text-[#787063] border-[#EAD5C3]"
@@ -1506,7 +1519,7 @@ export function Dashboard() {
                     </div>
 
                     {/* Target Module */}
-                    <div className="bg-white rounded-lg border border-[#F0E3D5] px-3 py-2">
+                    <div className="bg-white rounded-2xl border border-[#F0E3D5] px-3 py-2">
                       <span className="text-[10px] font-bold uppercase tracking-wider text-[#787063]">
                         Target Curriculum Module
                       </span>
@@ -1516,7 +1529,7 @@ export function Dashboard() {
                     </div>
 
                     {/* Pre vs Post Trajectory Strip */}
-                    <div className="grid grid-cols-2 gap-2 bg-white rounded-lg border border-[#F0E3D5] p-2.5 text-center">
+                    <div className="grid grid-cols-2 gap-2 bg-white rounded-2xl border border-[#F0E3D5] p-2.5 text-center">
                       <div>
                         <span className="text-[10px] font-semibold text-[#787063] block">
                           Pre-Drill Baseline
@@ -1561,8 +1574,8 @@ export function Dashboard() {
 
                     {/* Trainee Completion Note */}
                     {rem.completion_notes && (
-                      <div className="text-[11px] bg-purple-50 rounded-lg p-2.5 border border-purple-200 text-purple-900 leading-relaxed">
-                        <strong className="block font-bold text-[10px] uppercase text-purple-700">Trainee Submission Note:</strong>
+                      <div className="text-[11px] bg-[#FEF4E8] rounded-xl p-2.5 border border-[#FBD1A7] text-[#1C1B17] leading-relaxed">
+                        <strong className="block font-bold text-[10px] uppercase text-[#B45309]">Trainee Submission Note:</strong>
                         "{rem.completion_notes}"
                       </div>
                     )}
@@ -1628,7 +1641,7 @@ export function Dashboard() {
               ITEM 7: SCORE TREND FOR THE BATCH
               Weekly mean line with 60% reference line and number of sessions per week caption.
               ========================================================================= */}
-          <div className="bg-white rounded-lg border border-[#F0E3D5] p-5 sm:p-6 shadow-[0_2px_12px_rgba(28,27,23,0.03)]">
+          <div className="bg-white rounded-2xl border border-[#F0E3D5] p-5 sm:p-6 shadow-[0_2px_12px_rgba(28,27,23,0.03)]">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-[#F0E3D5]">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-xl bg-[#1C1B17] text-white flex items-center justify-center shadow-xs shrink-0">
@@ -1976,7 +1989,7 @@ export function Dashboard() {
                     ))}
                   </div>
                   <p className="text-[11px] text-[#787063] mt-2 italic font-medium">
-                    Caption: Number of graded session evaluations recorded per weekly cycle. The red dashed reference line indicates the immutable 60.0% passing benchmark standard.
+                    Graded evaluations recorded per weekly cycle. The red dashed reference line indicates the immutable 60.0% passing benchmark standard.
                   </p>
                 </div>
               </>
@@ -1984,13 +1997,13 @@ export function Dashboard() {
           </div>
 
           {/* Widget 2: Cohort Leaderboard (SQL Window Rank with REAL Photo Avatars) */}
-          <div className="bg-white rounded-lg border border-slate-200/90 p-5 sm:p-6 shadow-2xs">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-slate-100">
+          <div className="bg-white rounded-2xl border border-[#F0E3D5] p-6 shadow-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-[#F0E3D5]">
               <div>
-                <h3 className="text-sm font-bold text-slate-900 tracking-tight">
+                <h3 className="text-base font-black text-[#1C1B17] tracking-tight">
                   Cohort Leaderboard
                 </h3>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-xs text-[#787063] font-medium mt-0.5">
                   Ranked by normalized aggregate score via SQL window functions with photographic identification.
                 </p>
               </div>
@@ -2003,9 +2016,9 @@ export function Dashboard() {
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search ranked trainees..."
                   aria-label="Filter trainees"
-                  className="pl-8 pr-3 py-1.5 bg-slate-50 hover:bg-slate-100/80 focus:bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 w-48 transition-all"
+                  className="pl-8 pr-3 py-1.5 bg-[#FDF8F2] border border-[#F0E3D5] rounded-xl text-xs font-medium text-[#1C1B17] placeholder:text-[#A2998A] focus:outline-none focus:ring-2 focus:ring-[#F09A3E]/30 focus:border-[#F09A3E] w-48 transition-all"
                 />
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5 pointer-events-none" />
+                <Search className="w-3.5 h-3.5 text-[#A2998A] absolute left-2.5 top-2.5 pointer-events-none" />
               </div>
             </div>
 
@@ -2031,7 +2044,7 @@ export function Dashboard() {
                 <div className="overflow-x-auto pt-2">
                   <table className="w-full text-left text-xs">
                     <thead>
-                      <tr className="border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                      <tr className="border-b border-[#F0E3D5] text-[10px] font-bold text-[#787063] uppercase tracking-wider">
                         <th className="py-2.5 px-3">Rank</th>
                         <th className="py-2.5 px-3">Trainee Candidate</th>
                         <th className="py-2.5 px-3">Avg Score</th>
@@ -2040,10 +2053,10 @@ export function Dashboard() {
                         <th className="py-2.5 px-3 text-right">Dossier</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-[#F0E3D5]/60">
                       {filteredLeaderboard.length === 0 ? (
                         <tr>
-                          <td colSpan={6} className="py-8 text-center text-slate-400 font-medium">
+                          <td colSpan={6} className="py-8 text-center text-[#787063] font-medium">
                             No trainees found matching query.
                           </td>
                         </tr>
@@ -2058,7 +2071,7 @@ export function Dashboard() {
                           return (
                             <tr
                               key={trainee.trainee_id || idx}
-                              className="hover:bg-slate-50/80 transition-colors group"
+                              className="hover:bg-[#FEF4E8]/40 transition-colors group"
                             >
                               {/* Rank Badge */}
                               <td className="py-3 px-3">
@@ -2067,10 +2080,10 @@ export function Dashboard() {
                                     rank === 1
                                       ? "bg-amber-100 text-amber-900 border border-amber-300 shadow-2xs"
                                       : rank === 2
-                                      ? "bg-slate-200 text-slate-800"
+                                      ? "bg-[#FEF4E8] text-[#1C1B17] border border-[#FBD1A7]"
                                       : rank === 3
                                       ? "bg-amber-50 text-amber-800 border border-amber-200"
-                                      : "text-slate-400 font-bold"
+                                      : "text-[#A2998A] font-bold"
                                   }`}
                                 >
                                   #{rank}
@@ -2081,18 +2094,19 @@ export function Dashboard() {
                               <td className="py-3 px-3">
                                 <Link
                                   to={`/trainees/${trainee.trainee_id}`}
-                                  className="font-bold text-slate-900 hover:text-blue-600 transition-colors flex items-center space-x-3"
+                                  className="font-bold text-[#1C1B17] hover:text-[#B45309] transition-colors flex items-center space-x-3"
                                 >
                                   <img
                                     src={avatarUrl}
                                     alt={trainee.name}
-                                    className="w-8 h-8 rounded-full object-cover ring-2 ring-slate-100 shrink-0"
+                                    onError={(e) => handleAvatarError(e, trainee.name)}
+                                    className="w-8 h-8 rounded-full object-cover ring-2 ring-[#F0E3D5] shrink-0"
                                   />
                                   <div className="min-w-0">
-                                    <span className="font-bold text-slate-900 truncate block text-xs">
+                                    <span className="font-bold text-[#1C1B17] truncate block text-xs">
                                       {trainee.name}
                                     </span>
-                                    <span className="text-[10px] text-slate-400 block truncate">
+                                    <span className="text-[10px] text-[#787063] block truncate">
                                       {trainee.specialization || "Full-Stack Core Track"}
                                     </span>
                                   </div>
@@ -2102,15 +2116,15 @@ export function Dashboard() {
                               {/* Score Progress */}
                               <td className="py-3 px-3">
                                 <div className="flex items-center space-x-2">
-                                  <span className="font-bold text-slate-900 w-12 tabular-nums">{score}%</span>
-                                  <div className="w-16 sm:w-20 h-1.5 rounded-full bg-slate-100 overflow-hidden hidden sm:block">
+                                  <span className="font-bold text-[#1C1B17] w-12 tabular-nums">{score}%</span>
+                                  <div className="w-16 sm:w-20 h-1.5 rounded-full bg-[#F0E3D5]/60 overflow-hidden hidden sm:block">
                                     <div
                                       style={{ width: `${Math.min(100, trainee.avg_score_pct || 0)}%` }}
                                       className={`h-full rounded-full ${
                                         isMastery
                                           ? "bg-emerald-500"
                                           : isCompetent
-                                          ? "bg-blue-600"
+                                          ? "bg-[#F09A3E]"
                                           : "bg-rose-500"
                                       }`}
                                     />
@@ -2119,7 +2133,7 @@ export function Dashboard() {
                               </td>
 
                               {/* Completed Sessions */}
-                              <td className="py-3 px-3 font-semibold text-slate-600 tabular-nums">
+                              <td className="py-3 px-3 font-semibold text-[#787063] tabular-nums">
                                 {trainee.session_count ?? 1} drills
                               </td>
 
@@ -2130,13 +2144,13 @@ export function Dashboard() {
                                     isMastery
                                       ? "bg-emerald-50 text-emerald-700 border-emerald-200"
                                       : isCompetent
-                                      ? "bg-blue-50 text-blue-700 border-blue-200"
+                                      ? "bg-[#FEF4E8] text-[#B45309] border-[#FBD1A7]"
                                       : "bg-rose-50 text-rose-700 border-rose-200"
                                   }`}
                                 >
                                   <span
                                     className={`w-1.5 h-1.5 rounded-full ${
-                                      isMastery ? "bg-emerald-500" : isCompetent ? "bg-blue-500" : "bg-rose-500"
+                                      isMastery ? "bg-emerald-500" : isCompetent ? "bg-[#F09A3E]" : "bg-rose-500"
                                     }`}
                                   />
                                   <span>{isMastery ? "Mastery" : isCompetent ? "Competent" : "Remediation"}</span>
@@ -2147,7 +2161,7 @@ export function Dashboard() {
                               <td className="py-3 px-3 text-right">
                                 <Link
                                   to={`/trainees/${trainee.trainee_id}`}
-                                  className="text-[11px] font-bold text-blue-600 hover:text-blue-800 transition-colors"
+                                  className="text-[11px] font-bold text-[#B45309] hover:text-[#92400E] transition-colors"
                                 >
                                   Dossier →
                                 </Link>
@@ -2161,13 +2175,13 @@ export function Dashboard() {
                 </div>
 
                 {/* Footer link to full directory */}
-                <div className="pt-4 mt-2 border-t border-slate-100 flex items-center justify-between text-xs">
-                  <span className="text-slate-400">
+                <div className="pt-4 mt-2 border-t border-[#F0E3D5] flex items-center justify-between text-xs">
+                  <span className="text-[#787063]">
                     Displaying top {filteredLeaderboard.length} candidates by SQL window ranking
                   </span>
                   <Link
                     to="/trainees"
-                    className="font-bold text-blue-600 hover:text-blue-700 flex items-center transition-colors"
+                    className="font-bold text-[#B45309] hover:text-[#92400E] flex items-center transition-colors"
                   >
                     <span>View Full Directory</span>
                   </Link>
@@ -2187,7 +2201,7 @@ export function Dashboard() {
               Ranks modules by share of attempts below 60%, computed from real session records.
               Clicking a module filters the triage queue to trainees who failed it.
               ========================================================================= */}
-          <div className="bg-white rounded-lg border border-[#F0E3D5] p-5 shadow-[0_2px_12px_rgba(28,27,23,0.03)]">
+          <div className="bg-white rounded-2xl border border-[#F0E3D5] p-5 shadow-[0_2px_12px_rgba(28,27,23,0.03)]">
             <div className="flex items-center justify-between pb-3 border-b border-[#F0E3D5]">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-xl bg-[#1C1B17] text-white flex items-center justify-center shadow-xs shrink-0">
@@ -2326,7 +2340,7 @@ export function Dashboard() {
               ENHANCEMENT 2: CURRICULUM MISCONCEPTION & ERROR CLUSTERING
               Groups recurring failure patterns across cohort attempts into actionable misconception themes.
               ========================================================================= */}
-          <div className="bg-white rounded-lg border border-[#F0E3D5] p-5 shadow-[0_2px_12px_rgba(28,27,23,0.03)] space-y-4">
+          <div className="bg-white rounded-2xl border border-[#F0E3D5] p-5 shadow-[0_2px_12px_rgba(28,27,23,0.03)] space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-[#F0E3D5]">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-xl bg-[#1C1B17] text-white flex items-center justify-center shadow-xs shrink-0">
@@ -2447,12 +2461,12 @@ export function Dashboard() {
           </div>
 
           {/* Widget 3: Featured Top Performer with Portrait Photo */}
-          <div className="bg-white rounded-lg border border-slate-200/90 p-5 shadow-2xs">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+          <div className="bg-white rounded-2xl border border-[#F0E3D5] p-6 shadow-xs">
+            <div className="flex items-center justify-between pb-3 border-b border-[#F0E3D5]">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#787063]">
                 Cohort Leading Performer
               </span>
-              <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 text-[10px] font-bold border border-amber-200 flex items-center">
+              <span className="px-2 py-0.5 rounded-md bg-[#FEF4E8] text-[#B45309] text-[10px] font-bold border border-[#FBD1A7] flex items-center">
                 <span>Rank #1 Overall</span>
               </span>
             </div>
@@ -2484,13 +2498,13 @@ export function Dashboard() {
                       "https://images.unsplash.com/photo-1580489944761-15a19d654956?auto=format&fit=crop&w=400&q=80"
                     }
                     alt={effectiveTopPerformer?.name || "Top Performer"}
-                    className="w-14 h-14 rounded-lg object-cover ring-2 ring-amber-400/50 shadow-sm shrink-0"
+                    className="w-14 h-14 rounded-xl object-cover ring-2 ring-[#F09A3E]/50 shadow-sm shrink-0"
                   />
                   <div className="min-w-0">
-                    <h4 className="text-base font-bold text-slate-900 leading-tight truncate">
+                    <h4 className="text-base font-bold text-[#1C1B17] leading-tight truncate">
                       {effectiveTopPerformer?.name || "Top Performer"}
                     </h4>
-                    <p className="text-xs text-slate-500 font-medium truncate mt-0.5">
+                    <p className="text-xs text-[#787063] font-medium truncate mt-0.5">
                       {activeBatch?.name || "Active Batch"}
                     </p>
                     <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 inline-block mt-1">
@@ -2500,20 +2514,20 @@ export function Dashboard() {
                 </div>
 
                 {/* Stats Grid */}
-                <div className="grid grid-cols-2 gap-3 mt-4 pt-3 border-t border-slate-100">
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase block">
+                <div className="grid grid-cols-2 gap-3 mt-4 pt-3 border-t border-[#F0E3D5]">
+                  <div className="p-3 rounded-xl bg-[#FDF8F2] border border-[#F0E3D5]">
+                    <span className="text-[10px] font-bold text-[#787063] uppercase block">
                       Mean Score
                     </span>
-                    <span className="text-lg font-black text-slate-900 block mt-0.5">
+                    <span className="text-lg font-black text-[#1C1B17] block mt-0.5">
                       {effectiveTopPerformer?.avg_score_pct ? `${effectiveTopPerformer.avg_score_pct.toFixed(1)}%` : "94.6%"}
                     </span>
                   </div>
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase block">
+                  <div className="p-3 rounded-xl bg-[#FDF8F2] border border-[#F0E3D5]">
+                    <span className="text-[10px] font-bold text-[#787063] uppercase block">
                       Sessions Logged
                     </span>
-                    <span className="text-lg font-black text-slate-900 block mt-0.5">
+                    <span className="text-lg font-black text-[#1C1B17] block mt-0.5">
                       {effectiveTopPerformer?.session_count ?? 14}
                     </span>
                   </div>
@@ -2522,7 +2536,7 @@ export function Dashboard() {
                 {effectiveTopPerformer?.trainee_id && (
                   <Link
                     to={`/trainees/${effectiveTopPerformer.trainee_id}`}
-                    className="mt-4 w-full py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl flex items-center justify-center transition-colors shadow-2xs"
+                    className="mt-4 w-full py-2 bg-[#1C1B17] hover:bg-[#272520] text-white font-bold text-xs rounded-xl flex items-center justify-center transition-colors shadow-2xs"
                   >
                     <span>Inspect Trainee Dossier</span>
                   </Link>
@@ -2532,12 +2546,12 @@ export function Dashboard() {
           </div>
 
           {/* Widget 4: UNIQUE Semicircle Competency Arc Gauge (Inspired by Reference Image 2) */}
-          <div className="bg-white rounded-lg border border-slate-200/90 p-5 shadow-2xs">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-3">
-              <h4 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+          <div className="bg-white rounded-2xl border border-[#F0E3D5] p-6 shadow-xs">
+            <div className="flex items-center justify-between pb-3 border-b border-[#F0E3D5] mb-3">
+              <h4 className="text-[11px] font-bold uppercase tracking-wider text-[#787063]">
                 Curriculum Competency Arc
               </h4>
-              <span className="text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
+              <span className="text-[10px] font-bold text-[#B45309] bg-[#FEF4E8] border border-[#FBD1A7] px-2 py-0.5 rounded-md">
                 Distribution Gauge
               </span>
             </div>
@@ -2605,42 +2619,42 @@ export function Dashboard() {
                   />
 
                   {/* Center Gauge Telemetry */}
-                  <text x="100" y="80" textAnchor="middle" className="text-3xl font-black fill-slate-900 tracking-tight">
+                  <text x="100" y="80" textAnchor="middle" className="text-3xl font-black fill-[#1C1B17] tracking-tight">
                     {passRateDisplay}
                   </text>
-                  <text x="100" y="98" textAnchor="middle" className="text-[9px] font-bold fill-slate-400 uppercase tracking-wider">
+                  <text x="100" y="98" textAnchor="middle" className="text-[9px] font-bold fill-[#787063] uppercase tracking-wider">
                     Qualified Rate
                   </text>
                 </svg>
 
                 {/* Three Segment Breakdown Chips */}
-                <div className="grid grid-cols-3 gap-2 w-full mt-4 pt-3 border-t border-slate-100 text-center">
-                  <div className="p-2 rounded-xl bg-slate-50 border border-slate-100">
+                <div className="grid grid-cols-3 gap-2 w-full mt-4 pt-3 border-t border-[#F0E3D5] text-center">
+                  <div className="p-2 rounded-xl bg-[#FDF8F2] border border-[#F0E3D5]">
                     <div className="flex items-center justify-center space-x-1">
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                      <span className="text-[10px] font-bold text-slate-700">Mastery</span>
+                      <span className="text-[10px] font-bold text-[#1C1B17]">Mastery</span>
                     </div>
-                    <div className="text-xs font-black text-slate-900 mt-1">
+                    <div className="text-xs font-black text-[#1C1B17] mt-1">
                       {masteryArcProps.excellent.toFixed(0)}%
                     </div>
                   </div>
 
-                  <div className="p-2 rounded-xl bg-slate-50 border border-slate-100">
+                  <div className="p-2 rounded-xl bg-[#FDF8F2] border border-[#F0E3D5]">
                     <div className="flex items-center justify-center space-x-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
-                      <span className="text-[10px] font-bold text-slate-700">Competent</span>
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#F09A3E]"></span>
+                      <span className="text-[10px] font-bold text-[#1C1B17]">Competent</span>
                     </div>
-                    <div className="text-xs font-black text-slate-900 mt-1">
+                    <div className="text-xs font-black text-[#1C1B17] mt-1">
                       {masteryArcProps.average.toFixed(0)}%
                     </div>
                   </div>
 
-                  <div className="p-2 rounded-xl bg-slate-50 border border-slate-100">
+                  <div className="p-2 rounded-xl bg-[#FDF8F2] border border-[#F0E3D5]">
                     <div className="flex items-center justify-center space-x-1">
                       <span className="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
-                      <span className="text-[10px] font-bold text-slate-700">Action</span>
+                      <span className="text-[10px] font-bold text-[#1C1B17]">Action</span>
                     </div>
-                    <div className="text-xs font-black text-slate-900 mt-1">
+                    <div className="text-xs font-black text-[#1C1B17] mt-1">
                       {masteryArcProps.struggling.toFixed(0)}%
                     </div>
                   </div>
@@ -2654,7 +2668,7 @@ export function Dashboard() {
       {/* =========================================================================
           6. COHORT HEATMAP: TRAINEES BY MODULES (Item 6)
           ========================================================================= */}
-      <section className="bg-white rounded-lg border border-[#F0E3D5] p-5 sm:p-6 shadow-[0_2px_12px_rgba(28,27,23,0.03)]">
+      <section className="bg-white rounded-2xl border border-[#F0E3D5] p-5 sm:p-6 shadow-[0_2px_12px_rgba(28,27,23,0.03)]">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between pb-4 border-b border-[#F0E3D5] gap-3">
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 rounded-xl bg-[#1C1B17] text-white flex items-center justify-center shadow-xs shrink-0">
@@ -2681,7 +2695,7 @@ export function Dashboard() {
             <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200">
               Excellent (≥{EXCELLENT_THRESHOLD}%)
             </span>
-            <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-blue-50 text-blue-800 border border-blue-200">
+            <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#FEF4E8] text-[#B45309] border border-[#FBD1A7]">
               Passing ({PASS_THRESHOLD}–{EXCELLENT_THRESHOLD - 0.1}%)
             </span>
             <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-rose-50 text-rose-800 border border-rose-200">
@@ -2740,6 +2754,7 @@ export function Dashboard() {
                           <img
                             src={avatarUrl}
                             alt=""
+                            onError={(e) => handleAvatarError(e, row.trainee_name)}
                             className="w-7 h-7 rounded-lg object-cover border border-[#F0E3D5]"
                           />
                           <span className="font-bold text-[#1C1B17] group-hover:text-[#B45309] transition-colors truncate text-xs">
@@ -2754,7 +2769,7 @@ export function Dashboard() {
                           if (cell.band === "excellent" || cell.score_pct >= EXCELLENT_THRESHOLD) {
                             bandClass = "bg-emerald-50 text-emerald-800 border-emerald-200 font-bold";
                           } else if (cell.band === "passing" || cell.score_pct >= PASS_THRESHOLD) {
-                            bandClass = "bg-blue-50 text-blue-800 border-blue-200 font-bold";
+                            bandClass = "bg-[#FEF4E8] text-[#B45309] border-[#FBD1A7] font-bold";
                           } else {
                             bandClass = "bg-rose-50 text-rose-800 border-rose-200 font-bold";
                           }
@@ -2789,7 +2804,7 @@ export function Dashboard() {
           ========================================================================= */}
       {remediationTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-          <div className="bg-white rounded-lg max-w-lg w-full p-6 shadow-2xl border border-[#F0E3D5] text-xs space-y-4 max-h-[90vh] overflow-y-auto">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-[#F0E3D5] text-xs space-y-4 max-h-[90vh] overflow-y-auto">
             {/* Header */}
             <div className="flex items-center justify-between pb-3 border-b border-[#F0E3D5]">
               <div className="flex items-center gap-2.5">
@@ -2987,7 +3002,7 @@ export function Dashboard() {
           ========================================================================= */}
       {resolutionTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-          <div className="bg-white rounded-lg max-w-lg w-full p-6 shadow-2xl border border-[#F0E3D5] text-xs space-y-4">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-[#F0E3D5] text-xs space-y-4">
             {/* Header */}
             <div className="flex items-center justify-between pb-3 border-b border-[#F0E3D5]">
               <div className="flex items-center gap-2.5">
@@ -3039,8 +3054,8 @@ export function Dashboard() {
               </div>
 
               {resolutionTarget.completion_notes && (
-                <div className="p-2 rounded-lg bg-purple-50 border border-purple-200 text-purple-900 text-[11px] leading-relaxed">
-                  <strong className="block text-[10px] uppercase font-bold text-purple-700">Trainee Submission:</strong>
+                <div className="p-2.5 rounded-xl bg-[#FEF4E8] border border-[#FBD1A7] text-[#1C1B17] text-[11px] leading-relaxed">
+                  <strong className="block text-[10px] uppercase font-bold text-[#B45309]">Trainee Submission:</strong>
                   "{resolutionTarget.completion_notes}"
                 </div>
               )}
@@ -3113,7 +3128,7 @@ export function Dashboard() {
           ========================================================================= */}
       {messagingTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-          <div className="bg-white rounded-lg max-w-lg w-full p-6 shadow-2xl border border-[#F0E3D5] text-xs space-y-4">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-[#F0E3D5] text-xs space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-[#F0E3D5]">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-xl bg-[#1C1B17] text-white flex items-center justify-center shadow-xs shrink-0">
@@ -3272,7 +3287,7 @@ export function Dashboard() {
       {/* Weekly Summary Modal (Item 8) */}
       {weeklySummaryModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1C1B17]/60 backdrop-blur-xs">
-          <div className="relative w-full max-w-3xl max-h-[88vh] bg-white rounded-lg border border-[#F0E3D5] shadow-2xl flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+          <div className="relative w-full max-w-3xl max-h-[88vh] bg-white rounded-2xl border border-[#F0E3D5] shadow-2xl flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             {/* Header */}
             <div className="px-6 py-4 border-b border-[#F0E3D5] flex items-center justify-between bg-[#FDF8F2]">
               <div className="flex items-center gap-3">
@@ -3463,6 +3478,7 @@ export function Dashboard() {
                         <img
                           src={getTraineeAvatar({ id: ev.trainee_id, name: ev.trainee_name })}
                           alt={ev.trainee_name}
+                          onError={(e) => handleAvatarError(e, ev.trainee_name)}
                           className="w-7 h-7 rounded-full object-cover border border-[#F0E3D5]"
                         />
                         <div>
